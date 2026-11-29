@@ -1,7 +1,7 @@
-/* F1 Library - Full-Screen GP Results, Qualifying & Sprint Engine (v1) */
+/* F1 Library - Full-Screen GP Results, Qualifying & Sprint Engine (v2) */
 (function () {
-  if (window.__F1_GP_DETAIL_V1__) return;
-  window.__F1_GP_DETAIL_V1__ = true;
+  if (window.__F1_GP_DETAIL_V2__) return;
+  window.__F1_GP_DETAIL_V2__ = true;
 
   const API_BASE = "https://api.jolpi.ca/ergast/f1";
   const GP_CACHE = new Map();
@@ -75,7 +75,6 @@
     return "#64748b";
   }
 
-  // 한글 GP 명칭 → 영문 키워드 매핑 (라운드 번호가 안 보일 때 자동 조회용)
   const KO_GP_HINTS = [
     ["호주", ["australia", "australian", "melbourne", "albert"]],
     ["바레인", ["bahrain", "sakhir"]],
@@ -221,7 +220,7 @@
   }
 
   // =========================================================================
-  // 3. 스타일 주입 (다크 텔레메트리 전체 화면 + 세션 탭 + 리절트 테이블)
+  // 3. 스타일 주입
   // =========================================================================
   function injectStyles() {
     if (document.getElementById("f1-gp-style")) return;
@@ -361,8 +360,6 @@
         animation: gpp-spin 0.8s linear infinite;
       }
       @keyframes gpp-spin { to { transform: rotate(360deg); } }
-
-      /* 히어로 카드 (포디움 / 폴 포지션 / 스프린트 우승) */
       .gpp-hero-label {
         display: inline-flex;
         align-items: center;
@@ -390,12 +387,7 @@
         padding: 9px 7px;
         text-align: center;
       }
-      .gpp-pod-pos {
-        font-size: 10.5px;
-        font-weight: 900;
-        color: #fbbf24;
-        margin-bottom: 3px;
-      }
+      .gpp-pod-pos { font-size: 10.5px; font-weight: 900; color: #fbbf24; margin-bottom: 3px; }
       .gpp-pod-item.p2 .gpp-pod-pos { color: #cbd5e1; }
       .gpp-pod-item.p3 .gpp-pod-pos { color: #fb923c; }
       .gpp-pod-name {
@@ -426,15 +418,8 @@
         padding: 8px 10px;
         font-size: 11.5px;
       }
-      .gpp-fl-tag {
-        color: #d8b4fe;
-        font-weight: 800;
-      }
-      .gpp-fl-val {
-        color: #ffffff;
-        font-weight: 800;
-        font-variant-numeric: tabular-nums;
-      }
+      .gpp-fl-tag { color: #d8b4fe; font-weight: 800; }
+      .gpp-fl-val { color: #ffffff; font-weight: 800; font-variant-numeric: tabular-nums; }
       .gpp-pole-hero {
         display: flex;
         align-items: center;
@@ -449,21 +434,8 @@
       .gpp-pole-driver { font-size: 16px; font-weight: 900; color: #ffffff; }
       .gpp-pole-team { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }
       .gpp-pole-right { text-align: right; flex: 0 0 auto; }
-      .gpp-pole-time {
-        font-size: 16px;
-        font-weight: 900;
-        color: #d8b4fe;
-        font-variant-numeric: tabular-nums;
-      }
-      .gpp-pole-margin {
-        font-size: 11px;
-        color: #4ade80;
-        font-weight: 700;
-        margin-top: 2px;
-        font-variant-numeric: tabular-nums;
-      }
-
-      /* 예선 보기 모드 토글 & 안내 배너 */
+      .gpp-pole-time { font-size: 16px; font-weight: 900; color: #d8b4fe; font-variant-numeric: tabular-nums; }
+      .gpp-pole-margin { font-size: 11px; color: #4ade80; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
       .gpp-subbar {
         display: flex;
         align-items: center;
@@ -471,12 +443,7 @@
         gap: 8px;
         margin-bottom: 10px;
       }
-      .gpp-sec-title {
-        font-size: 12.5px;
-        font-weight: 800;
-        color: #f8fafc;
-        margin: 0;
-      }
+      .gpp-sec-title { font-size: 12.5px; font-weight: 800; color: #f8fafc; margin: 0; }
       .gpp-view-toggle {
         display: inline-flex;
         background: rgba(255, 255, 255, 0.06);
@@ -505,13 +472,7 @@
         color: #bae6fd;
         margin-bottom: 10px;
       }
-
-      /* 리절트 리스트 행 */
-      .gpp-list {
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-      }
+      .gpp-list { display: flex; flex-direction: column; gap: 5px; }
       .gpp-row {
         display: flex;
         align-items: center;
@@ -546,11 +507,7 @@
         font-weight: 800;
         color: #ffffff;
       }
-      .gpp-driver-name span.nm {
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
+      .gpp-driver-name span.nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .gpp-mini-badge {
         flex: 0 0 auto;
         font-size: 9.5px;
@@ -560,10 +517,7 @@
         background: rgba(168, 85, 247, 0.2);
         color: #e9d5ff;
       }
-      .gpp-mini-badge.pen {
-        background: rgba(251, 191, 36, 0.16);
-        color: #fde68a;
-      }
+      .gpp-mini-badge.pen { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
       .gpp-team-sub {
         font-size: 10.5px;
         color: #94a3b8;
@@ -582,35 +536,12 @@
       .gpp-delta.up { color: #4ade80; }
       .gpp-delta.down { color: #f87171; }
       .gpp-delta.same { color: #64748b; }
-      .gpp-right-col {
-        flex: 0 0 auto;
-        text-align: right;
-        font-variant-numeric: tabular-nums;
-      }
-      .gpp-time-main {
-        font-size: 12px;
-        font-weight: 800;
-        color: #f8fafc;
-      }
+      .gpp-right-col { flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
+      .gpp-time-main { font-size: 12px; font-weight: 800; color: #f8fafc; }
       .gpp-time-main.dnf { color: #f87171; }
-      .gpp-time-sub {
-        font-size: 10.5px;
-        color: #94a3b8;
-        margin-top: 1px;
-      }
-      .gpp-pts {
-        font-size: 10.5px;
-        font-weight: 800;
-        color: #38bdf8;
-        margin-top: 1px;
-      }
-
-      /* Q1/Q2/Q3 3세션 컴팩트 테이블 */
-      .gpp-qtable {
-        width: 100%;
-        border-collapse: collapse;
-        font-variant-numeric: tabular-nums;
-      }
+      .gpp-time-sub { font-size: 10.5px; color: #94a3b8; margin-top: 1px; }
+      .gpp-pts { font-size: 10.5px; font-weight: 800; color: #38bdf8; margin-top: 1px; }
+      .gpp-qtable { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
       .gpp-qtable th {
         font-size: 10px;
         font-weight: 800;
@@ -630,22 +561,8 @@
       .gpp-qtable td.left { text-align: left; }
       .gpp-qtable td.best { color: #ffffff; font-weight: 800; }
       .gpp-qtable td.pole-t { color: #d8b4fe; font-weight: 900; }
-      .gpp-qcode {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        font-weight: 800;
-        color: #ffffff;
-      }
-      .gpp-qdot {
-        width: 3px;
-        height: 12px;
-        border-radius: 2px;
-        background: var(--tc, #64748b);
-        flex: 0 0 auto;
-      }
-
-      /* 넉아웃 컷라인 구분선 */
+      .gpp-qcode { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; color: #ffffff; }
+      .gpp-qdot { width: 3px; height: 12px; border-radius: 2px; background: var(--tc, #64748b); flex: 0 0 auto; }
       .gpp-cutline {
         display: flex;
         align-items: center;
@@ -663,10 +580,7 @@
         height: 1px;
         background: rgba(248, 113, 113, 0.35);
       }
-      .gpp-cutline-tr td {
-        padding: 6px 2px !important;
-        border-bottom: none !important;
-      }
+      .gpp-cutline-tr td { padding: 6px 2px !important; border-bottom: none !important; }
       .gpp-fallback-row {
         background: rgba(255, 255, 255, 0.03);
         border: 1px solid rgba(255, 255, 255, 0.06);
@@ -681,18 +595,33 @@
   }
 
   // =========================================================================
-  // 4. GP 시트 판별 & 시즌/라운드 추출
+  // 4. GP 시트 판별 & 시즌/라운드 추출 (v2: 2×2 메뉴 카드 & 본문 우선 판별)
   // =========================================================================
   let lastClickedTab = "unknown";
   let lastClickedCardText = "";
 
-  function classifyTabText(raw) {
-    const clean = (raw || "").replace(/[^\w가-힣\s]/g, " ").replace(/\s+/g, " ").trim();
-    if (!clean || clean.length > 26) return null;
-    if (/(^|\s)(gp|gp\s*기록|그랑프리|races?|results?)(\s|$)/i.test(clean) && !/트랙|차량|드라이버/i.test(clean)) return "gp";
-    if (/(^|\s)(트랙|서킷|tracks?|circuits?)(\s|$)/i.test(clean) && !/차량|드라이버|gp/i.test(clean)) return "track";
-    if (/(^|\s)(차량|머신|cars?|constructors?)(\s|$)/i.test(clean) && !/트랙|드라이버|gp/i.test(clean)) return "car";
-    if (/(^|\s)(드라이버|drivers?)(\s|$)/i.test(clean) && !/차량|트랙|gp/i.test(clean)) return "driver";
+  function classifyMenuText(raw) {
+    const lines = String(raw || "")
+      .split("\n")
+      .map((s) => s.replace(/[^\w가-힣\s]/g, " ").replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+    if (!lines.length) return null;
+
+    // 2×2 그리드 카드처럼 부제가 붙어 있어도 첫 줄(메뉴 제목) 기준으로 정확히 판별
+    const first = lines[0];
+    if (first.length > 24) return null;
+
+    if (/^(gp|gp\s*기록|gp\s*결과|그랑프리|그랑프리\s*기록|레이스|races?|results?)$/i.test(first)) return "gp";
+    if (/^(트랙|서킷|tracks?|circuits?)$/i.test(first)) return "track";
+    if (/^(차량|머신|컨스트럭터|cars?|constructors?)$/i.test(first)) return "car";
+    if (/^(드라이버|drivers?)$/i.test(first)) return "driver";
+
+    if (lines.length === 1 && first.length <= 16) {
+      if (/(gp\s*기록|gp\s*결과|레이스\s*기록)/i.test(first)) return "gp";
+      if (/트랙|서킷/i.test(first) && !/gp|그랑프리/i.test(first)) return "track";
+      if (/차량|머신/i.test(first)) return "car";
+      if (/드라이버/i.test(first)) return "driver";
+    }
     return null;
   }
 
@@ -704,7 +633,7 @@
       if (el.closest("#f1-gp-page") || el.closest("#f1-tg-page") || el.closest("#f1-cv-page")) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
-      const kind = classifyTabText(el.innerText);
+      const kind = classifyMenuText(el.innerText);
       if (kind) return kind;
     }
     return lastClickedTab;
@@ -732,6 +661,7 @@
     const s = text || "";
     const patterns = [
       /\bR(?:ound)?\s*0?(\d{1,2})\b/i,
+      /\b0?(\d{1,2})\s*R\b/i,
       /(\d{1,2})\s*라운드/,
       /제\s*(\d{1,2})\s*전/,
       /#0?(\d{1,2})\b/
@@ -748,19 +678,30 @@
 
   function isGpSheet(sheet, rawTitle, bodyText) {
     const title = (rawTitle || "").trim();
-    if (!title || /^(북마크|bookmark|저장된|필터|검색)/i.test(title)) return false;
+    const head = `${title} ${bodyText.slice(0, 320)}`;
+    if (!head.trim()) return false;
+    if (/^(북마크|bookmark|저장된|필터|검색)/i.test(title)) return false;
 
+    // 1) 확실한 GP 결과 시그널 (이전 탭 상태가 꼬여 있어도 무조건 인식)
+    const tableRows = sheet.querySelector("table") ? sheet.querySelectorAll("tr").length : 0;
+    const posMatches = bodyText.match(/\bP[1-9]\b|\bP1[0-9]\b|\bP20\b/g) || [];
+    const koRankMatches = bodyText.match(/(?:^|\s)[1-9]위(?:\s|$)/gm) || [];
+    const hasResultsList = tableRows >= 4 || posMatches.length >= 3 || koRankMatches.length >= 3;
+    const hasGpWords = /(그랑프리|grand\s*prix|\bgp\b|라운드|\bR\d{1,2}\b)/i.test(head);
+    const hasRaceTerms = /(패스티스트|fastest|포디움|podium|결승|순위표|완주|dnf|그리드|grid|우승자|최종\s*순위)/i.test(bodyText);
+
+    if (hasResultsList) return true;
+    if (hasGpWords && hasRaceTerms) return true;
+
+    // 2) 트랙 / 차량 / 드라이버 전용 시트 명확히 제외
+    const isTrackSheet = /\d+\.\d+\s*km(?![\s/]*h)/i.test(bodyText) && /(코너|서킷|트랙|circuit|turns?)/i.test(bodyText);
+    const isCarSheet = /(섀시|파워유닛|chassis|power\s*unit)/i.test(bodyText) && !hasResultsList;
+    const isDriverSheet = /(통산\s*우승|통산\s*포디움|드라이버\s*번호|생년월일|출생|시즌\s*포인트)/i.test(bodyText) && !hasGpWords;
+    if (isTrackSheet || isCarSheet || isDriverSheet) return false;
+
+    // 3) 현재 활성 탭이 GP면 허용
     const tab = getActiveTabType();
-    if (tab === "track" || tab === "car" || tab === "driver") return false;
     if (tab === "gp") return true;
-
-    // 북마크 등에서 직접 연 경우 GP 결과 시트 판별
-    if (sheet.querySelector("table") && sheet.querySelectorAll("tr").length >= 4) return true;
-    const posMatches = bodyText.match(/\bP[1-9]\b|\bP1[0-9]\b|\bP20\b/g);
-    if (posMatches && posMatches.length >= 3) return true;
-    if (/패스티스트\s*랩|fastest\s*lap/i.test(bodyText) && /그랑프리|grand\s*prix|\bGP\b/i.test(title + " " + bodyText)) {
-      return true;
-    }
     return false;
   }
 
@@ -836,7 +777,6 @@
       `;
     }
 
-    // 예선 순위 맵 (페널티/그리드 변동 배지 표시용)
     const qualPosByDriver = new Map();
     for (const q of bundle.qualifying || []) {
       if (q.Driver && q.Driver.driverId) {
@@ -931,17 +871,12 @@
     const quals = bundle.qualifying || [];
     const year = bundle.year;
 
-    // Case A: 예선 API가 비어 있는 2000~2002 일부 라운드 → 결승 스타팅 그리드로 자동 폴백
     if (!quals.length) {
       const raceRes = (bundle.race || []).slice();
       if (!raceRes.length) {
         return `<section class="gpp-card"><div class="gpp-loading">이 라운드의 예선 및 그리드 데이터를 불러오지 못했습니다.</div></section>`;
       }
-      raceRes.sort((a, b) => {
-        const ga = Number(a.grid) || 999;
-        const gb = Number(b.grid) || 999;
-        return ga - gb;
-      });
+      raceRes.sort((a, b) => (Number(a.grid) || 999) - (Number(b.grid) || 999));
       const pole = raceRes[0];
       const poleColor = getTeamColor(pole.Constructor && pole.Constructor.name);
 
@@ -986,12 +921,10 @@
       `;
     }
 
-    // Case B: 정상 예선 데이터 (2006~2025 Q1/Q2/Q3 또는 2003~2005 단일 세션)
     const hasQ3 = quals.some((q) => q.Q3 && q.Q3.trim());
     const hasQ2 = quals.some((q) => q.Q2 && q.Q2.trim());
     const isKnockout = year >= 2006 && (hasQ2 || hasQ3);
 
-    // 각 드라이버의 최종 유효 기록 & 컷라인 계산
     const enriched = quals.map((q) => {
       const bestStr = (q.Q3 && q.Q3.trim()) || (q.Q2 && q.Q2.trim()) || (q.Q1 && q.Q1.trim()) || "";
       const bestSec = parseLapSec(bestStr);
@@ -1008,7 +941,6 @@
         : "POLE POSITION";
     const poleColor = getTeamColor(poleItem && poleItem.raw.Constructor && poleItem.raw.Constructor.name);
 
-    // 실제 그리드 규모에 맞춰 동적으로 Q3/Q2 컷라인 위치 계산 (18~24대 모두 정확히 대응)
     let q3Count = 0;
     let q2Count = 0;
     if (isKnockout) {
@@ -1017,7 +949,6 @@
       q2Count = q2Total > q3Count ? q2Total : Math.min(15, Math.max(q3Count, enriched.length - 5));
     }
 
-    // 요약 모드 vs Q1·Q2·Q3 모드 본문 생성
     let bodyHtml = "";
     if (qualMode === "sessions" && isKnockout) {
       const trs = enriched
@@ -1061,7 +992,6 @@
         </table>
       `;
     } else {
-      // 요약 모드 (모바일 최적)
       const rows = enriched
         .map((e, idx) => {
           const q = e.raw;
@@ -1369,7 +1299,6 @@
 
     requestAnimationFrame(() => page.classList.add("open"));
 
-    // 라운드 번호 확정 후 결승·예선·스프린트 병렬 로드
     (async () => {
       let round = initialRound;
       if (!round) {
@@ -1402,7 +1331,7 @@
   }
 
   // =========================================================================
-  // 7. 기존 GP 시트 열림 감지 → 전체 화면 자동 전환
+  // 7. 기존 GP 시트 열림 감지
   // =========================================================================
   function findVisibleSheet() {
     const selectors = [
@@ -1509,7 +1438,7 @@
             ? e.target.closest("button, [role='tab'], a, [class*='tab' i], [class*='card' i], [class*='item' i], [class*='row' i], [class*='menu' i]")
             : null;
         if (el && !el.closest("#f1-gp-page") && !el.closest("#f1-tg-page") && !el.closest("#f1-cv-page")) {
-          const kind = classifyTabText(el.innerText);
+          const kind = classifyMenuText(el.innerText);
           if (kind) {
             lastClickedTab = kind;
           } else if (el.innerText && el.innerText.trim().length > 2) {
