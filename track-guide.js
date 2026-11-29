@@ -1,7 +1,7 @@
-/* F1 Library - Official GPS All-Corner Track Map & Full-Screen Guide Engine (v3) */
+/* F1 Library - Official GPS All-Corner Track Map & Full-Screen Guide Engine (v4) */
 (function () {
-  if (window.__F1_TRACK_GUIDE_V3__) return;
-  window.__F1_TRACK_GUIDE_V3__ = true;
+  if (window.__F1_TRACK_GUIDE_V4__) return;
+  window.__F1_TRACK_GUIDE_V4__ = true;
 
   const GEO_URLS = [
     "https://cdn.jsdelivr.net/gh/bacinger/f1-circuits@master/f1-circuits.geojson",
@@ -35,7 +35,7 @@
   setTimeout(loadGeoJson, 300);
 
   // =========================================================================
-  // 1. 서킷별 공식 코너 수(turns) + 개별 핵심 코너 공략(k: { 번호: [이름, 기어, 공략] })
+  // 1. 서킷별 공식 코너 수(turns) + 개별 핵심 코너 공략
   // =========================================================================
   const CIRCUITS = {
     albert_park: {
@@ -979,7 +979,6 @@
     return { d, pts: mappedRings[0] };
   }
 
-  // 균일 호길이 리샘플링 (폐곡선 360샘플)
   function resampleLoop(rawPts, count = 360) {
     if (!rawPts || rawPts.length < 3) return [];
     const pts = rawPts.slice();
@@ -1010,7 +1009,6 @@
     return out;
   }
 
-  // 모든 개별 코너(T1 ~ TN) 실측 곡률 검출 + 비겹침 라벨 배치
   function detectAllCorners(rawPts, targetCount, keyMap, sfPt) {
     const N = Math.max(6, Math.min(30, Number(targetCount) || 14));
     const S = 360;
@@ -1027,10 +1025,9 @@
       const v2x = p2[0] - p1[0], v2y = p2[1] - p1[1];
       const cross = v1x * v2y - v1y * v2x;
       const dot = v1x * v2x + v1y * v2y;
-      return Math.atan2(cross, dot); // SVG Y-down 기준: >0 우코너, <0 좌코너
+      return Math.atan2(cross, dot);
     }
 
-    // 다중 스케일 곡률 계산 + 스무딩
     const rawK = new Array(S);
     const fineK = new Array(S);
     for (let i = 0; i < S; i++) {
@@ -1044,7 +1041,6 @@
       smK[i] = 0.25 * rawK[(i - 1 + S) % S] + 0.5 * rawK[i] + 0.25 * rawK[(i + 1) % S];
     }
 
-    // 1) 모든 극대점(Local Extrema) 추출 (S/F 직전·직후 소구간 제외)
     const rawPeaks = [];
     for (let i = 4; i < S - 4; i++) {
       const mag = Math.abs(smK[i]);
@@ -1054,7 +1050,6 @@
       }
     }
 
-    // 2) 같은 방향의 인접 중복 피크 병합
     const minSameGap = Math.max(4, Math.floor(S / (N * 2.5)));
     const minOppGap = 3;
     const peaks = [];
@@ -1071,7 +1066,6 @@
       peaks.push(p);
     }
 
-    // 3) 정확히 N개 코너 선별
     let chosen = [];
     if (peaks.length >= N) {
       chosen = peaks
@@ -1081,7 +1075,6 @@
         .sort((a, b) => a.idx - b.idx);
     } else {
       chosen = peaks.slice();
-      // 부족하면 남은 구간에서 곡률이 높은 순으로 보충
       const pool = [];
       for (let i = 5; i < S - 5; i++) {
         pool.push({ idx: i, val: smK[i], mag: Math.abs(smK[i]), fineMag: Math.abs(fineK[i]) });
@@ -1094,7 +1087,6 @@
           chosen.push(cand);
         }
       }
-      // 그래도 부족할 때 균등 보충
       let guard = 0;
       while (chosen.length < N && guard++ < 40) {
         chosen.sort((a, b) => a.idx - b.idx);
@@ -1118,14 +1110,12 @@
       chosen.sort((a, b) => a.idx - b.idx);
     }
 
-    // 4) 개별 코너 정보 생성 + 외곽 법선 초기 위치
     const corners = chosen.map((p, i) => {
       const num = i + 1;
       const apex = at(p.idx);
       const prevPt = at(p.idx - 5);
       const nextPt = at(p.idx + 5);
 
-      // 코너 안쪽(곡률 중심) 반대 방향 = 바깥쪽(여백이 가장 많은 방향)
       const midX = (prevPt[0] + nextPt[0]) / 2;
       const midY = (prevPt[1] + nextPt[1]) / 2;
       let ox = apex[0] - midX;
@@ -1185,7 +1175,6 @@
       };
     });
 
-    // 5) 라벨 간 비겹침 완화(Collision Relaxation)
     const minDist = 17.5;
     for (let iter = 0; iter < 32; iter++) {
       for (let i = 0; i < corners.length; i++) {
@@ -1211,7 +1200,6 @@
           }
         }
 
-        // S/F 마커 회피 + 에이펙스 거리 구속 + 화면 여백 유지
         const c = corners[i];
         if (sfPt) {
           const sdx = c.lx - sfPt.x;
@@ -1246,7 +1234,7 @@
   }
 
   // =========================================================================
-  // 3. 전체 화면 스타일 주입 (전체 코너 + 줌 + 순차 탐색 UI)
+  // 3. 전체 화면 스타일 주입
   // =========================================================================
   function injectStyles() {
     if (document.getElementById("f1-tg-v3-style")) return;
@@ -1365,11 +1353,7 @@
         padding: 3px 9px;
         border-radius: 999px;
       }
-      .tgp-zoom-controls {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-      }
+      .tgp-zoom-controls { display: inline-flex; align-items: center; gap: 4px; }
       .tgp-zbtn {
         background: rgba(255, 255, 255, 0.07);
         border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1397,65 +1381,22 @@
         overflow: hidden;
         touch-action: pan-y;
       }
-      .tgp-map-box.zoomed {
-        touch-action: none;
-        cursor: grab;
-      }
-      .tgp-loading {
-        font-size: 12.5px;
-        color: #94a3b8;
-        padding: 28px 16px;
-        text-align: center;
-      }
-      .tgp-svg {
-        width: 100%;
-        height: auto;
-        display: block;
-        user-select: none;
-        -webkit-tap-highlight-color: transparent;
-      }
-      .tgp-viewport {
-        transition: transform 0.22s ease-out;
-        transform-origin: 0 0;
-      }
+      .tgp-map-box.zoomed { touch-action: none; cursor: grab; }
+      .tgp-loading { font-size: 12.5px; color: #94a3b8; padding: 28px 16px; text-align: center; }
+      .tgp-svg { width: 100%; height: auto; display: block; user-select: none; -webkit-tap-highlight-color: transparent; }
+      .tgp-viewport { transition: transform 0.22s ease-out; transform-origin: 0 0; }
       .tgp-viewport.dragging { transition: none; }
       .tgp-pin { cursor: pointer; }
-      .tgp-leader {
-        stroke: rgba(148, 163, 184, 0.45);
-        stroke-width: 0.9;
-        transition: stroke 0.16s ease, stroke-width 0.16s ease;
-      }
-      .tgp-apex {
-        fill: #94a3b8;
-        transition: fill 0.16s ease, r 0.16s ease;
-      }
+      .tgp-leader { stroke: rgba(148, 163, 184, 0.45); stroke-width: 0.9; transition: stroke 0.16s ease, stroke-width 0.16s ease; }
+      .tgp-apex { fill: #94a3b8; transition: fill 0.16s ease, r 0.16s ease; }
       .tgp-pin.is-key .tgp-apex { fill: #fbbf24; }
       .tgp-pin-ring { opacity: 0; transition: opacity 0.16s ease; }
-      .tgp-pin-dot {
-        fill: #172033;
-        stroke: #94a3b8;
-        stroke-width: 1.1;
-        transition: all 0.16s ease;
-      }
-      .tgp-pin.is-key .tgp-pin-dot {
-        fill: #1f2739;
-        stroke: #fbbf24;
-        stroke-width: 1.3;
-      }
-      .tgp-pin.active .tgp-leader {
-        stroke: #ff4d47;
-        stroke-width: 1.7;
-      }
-      .tgp-pin.active .tgp-apex {
-        fill: #ff4d47;
-        r: 3.8;
-      }
+      .tgp-pin-dot { fill: #172033; stroke: #94a3b8; stroke-width: 1.1; transition: all 0.16s ease; }
+      .tgp-pin.is-key .tgp-pin-dot { fill: #1f2739; stroke: #fbbf24; stroke-width: 1.3; }
+      .tgp-pin.active .tgp-leader { stroke: #ff4d47; stroke-width: 1.7; }
+      .tgp-pin.active .tgp-apex { fill: #ff4d47; r: 3.8; }
       .tgp-pin.active .tgp-pin-ring { opacity: 0.95; }
-      .tgp-pin.active .tgp-pin-dot {
-        fill: #e10600;
-        stroke: #ffffff;
-        stroke-width: 1.7;
-      }
+      .tgp-pin.active .tgp-pin-dot { fill: #e10600; stroke: #ffffff; stroke-width: 1.7; }
       .tgp-map-note {
         position: absolute;
         left: 8px;
@@ -1467,36 +1408,10 @@
         border-radius: 6px;
         pointer-events: none;
       }
-      .tgp-legend {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        margin-top: 8px;
-        font-size: 10.5px;
-        color: #94a3b8;
-      }
-      .tgp-legend-items {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-      }
-      .tgp-dot-sample {
-        display: inline-block;
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        margin-right: 4px;
-        vertical-align: middle;
-      }
-      .tgp-chips {
-        display: flex;
-        gap: 6px;
-        overflow-x: auto;
-        padding: 10px 0 10px;
-        scrollbar-width: none;
-        -webkit-overflow-scrolling: touch;
-      }
+      .tgp-legend { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 10.5px; color: #94a3b8; }
+      .tgp-legend-items { display: inline-flex; align-items: center; gap: 10px; }
+      .tgp-dot-sample { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+      .tgp-chips { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
       .tgp-chips::-webkit-scrollbar { display: none; }
       .tgp-chip {
         flex: 0 0 auto;
@@ -1509,48 +1424,13 @@
         border-radius: 999px;
         cursor: pointer;
       }
-      .tgp-chip.is-key {
-        border-color: rgba(251, 191, 36, 0.5);
-        color: #fde68a;
-      }
-      .tgp-chip.active {
-        background: #e10600;
-        border-color: #ff4d47;
-        color: #ffffff;
-        box-shadow: 0 0 10px rgba(225, 6, 0, 0.45);
-      }
-      .tgp-corner-card {
-        background: rgba(225, 6, 0, 0.09);
-        border: 1px solid rgba(225, 6, 0, 0.3);
-        border-radius: 12px;
-        padding: 12px;
-      }
-      .tgp-corner-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        margin-bottom: 6px;
-      }
-      .tgp-corner-name {
-        font-size: 14px;
-        font-weight: 800;
-        color: #ffffff;
-      }
-      .tgp-corner-badges {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        flex: 0 0 auto;
-      }
-      .tgp-dir-tag {
-        font-size: 10.5px;
-        font-weight: 700;
-        color: #cbd5e1;
-        background: rgba(255, 255, 255, 0.08);
-        padding: 2px 7px;
-        border-radius: 6px;
-      }
+      .tgp-chip.is-key { border-color: rgba(251, 191, 36, 0.5); color: #fde68a; }
+      .tgp-chip.active { background: #e10600; border-color: #ff4d47; color: #ffffff; box-shadow: 0 0 10px rgba(225, 6, 0, 0.45); }
+      .tgp-corner-card { background: rgba(225, 6, 0, 0.09); border: 1px solid rgba(225, 6, 0, 0.3); border-radius: 12px; padding: 12px; }
+      .tgp-corner-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+      .tgp-corner-name { font-size: 14px; font-weight: 800; color: #ffffff; }
+      .tgp-corner-badges { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+      .tgp-dir-tag { font-size: 10.5px; font-weight: 700; color: #cbd5e1; background: rgba(255, 255, 255, 0.08); padding: 2px 7px; border-radius: 6px; }
       .tgp-gear {
         font-size: 11px;
         font-weight: 800;
@@ -1561,20 +1441,8 @@
         border-radius: 6px;
         white-space: nowrap;
       }
-      .tgp-corner-tip {
-        font-size: 13px;
-        line-height: 1.55;
-        color: #e2e8f0;
-        margin: 0 0 10px;
-      }
-      .tgp-corner-nav {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding-top: 8px;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-      }
+      .tgp-corner-tip { font-size: 13px; line-height: 1.55; color: #e2e8f0; margin: 0 0 10px; }
+      .tgp-corner-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
       .tgp-nav-btn {
         background: rgba(255, 255, 255, 0.07);
         border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1586,76 +1454,95 @@
         cursor: pointer;
       }
       .tgp-nav-btn:active { background: rgba(255, 255, 255, 0.18); }
-      .tgp-nav-pos {
-        font-size: 11.5px;
-        font-weight: 700;
-        color: #94a3b8;
-      }
-      .tgp-specs {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 8px;
-      }
-      .tgp-spec {
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 12px;
-        padding: 10px 12px;
-      }
+      .tgp-nav-pos { font-size: 11.5px; font-weight: 700; color: #94a3b8; }
+      .tgp-specs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .tgp-spec { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 10px 12px; }
       .tgp-spec-k { font-size: 11px; color: #94a3b8; margin-bottom: 3px; }
       .tgp-spec-v { font-size: 13.5px; font-weight: 800; color: #f8fafc; }
-      .tgp-sec-title {
-        font-size: 13px;
-        font-weight: 800;
-        color: #f8fafc;
-        margin: 0 0 10px;
-      }
+      .tgp-sec-title { font-size: 13px; font-weight: 800; color: #f8fafc; margin: 0 0 10px; }
       .tgp-guide-list { display: flex; flex-direction: column; gap: 10px; }
-      .tgp-guide-item {
-        background: rgba(255, 255, 255, 0.035);
-        border-left: 3px solid #e10600;
-        border-radius: 0 10px 10px 0;
-        padding: 9px 12px;
-      }
+      .tgp-guide-item { background: rgba(255, 255, 255, 0.035); border-left: 3px solid #e10600; border-radius: 0 10px 10px 0; padding: 9px 12px; }
       .tgp-guide-label { font-size: 11px; font-weight: 800; color: #94a3b8; margin-bottom: 3px; }
       .tgp-guide-text { font-size: 13px; line-height: 1.58; color: #e2e8f0; margin: 0; }
       .tgp-archive-lines { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; line-height: 1.5; color: #cbd5e1; }
-      .tgp-archive-row {
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.06);
-        border-radius: 9px;
-        padding: 8px 10px;
-      }
+      .tgp-archive-row { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 9px; padding: 8px 10px; }
     `;
     document.head.appendChild(style);
   }
 
   // =========================================================================
-  // 4. 트랙 시트 판별 & 매칭
+  // 4. 메뉴 탭 추적 & GP/차량/드라이버 시트 완벽 구분 (v4 충돌 해결 핵심)
   // =========================================================================
-  function isNonTrackTabActive() {
-    const activeTabs = document.querySelectorAll(
-      '[aria-selected="true"], [aria-current="page"], .active, [class*="active" i]'
-    );
-    for (const el of activeTabs) {
-      if (el.closest("#f1-tg-page") || el.closest("#f1-cv-page")) continue;
-      const clean = (el.innerText || "").replace(/[^\w가-힣\s]/g, " ").replace(/\s+/g, " ").trim();
-      if (clean.length > 0 && clean.length < 22) {
-        if (/(^|\s)(트랙|서킷|tracks?|circuits?)(\s|$)/i.test(clean)) return false;
-        if (/(^|\s)(차량|드라이버|gp|gp\s*기록|cars?|drivers?|races?|results?)(\s|$)/i.test(clean)) return true;
-      }
+  let lastClickedTab = "unknown";
+  let lastClickedCardText = "";
+
+  function classifyMenuText(raw) {
+    const lines = String(raw || "")
+      .split("\n")
+      .map((s) => s.replace(/[^\w가-힣\s]/g, " ").replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+    if (!lines.length) return null;
+
+    const first = lines[0];
+    if (first.length > 24) return null;
+
+    if (/^(gp|gp\s*기록|gp\s*결과|그랑프리|그랑프리\s*기록|레이스|races?|results?)$/i.test(first)) return "gp";
+    if (/^(트랙|서킷|tracks?|circuits?)$/i.test(first)) return "track";
+    if (/^(차량|머신|컨스트럭터|cars?|constructors?)$/i.test(first)) return "car";
+    if (/^(드라이버|drivers?)$/i.test(first)) return "driver";
+
+    if (lines.length === 1 && first.length <= 16) {
+      if (/(gp\s*기록|gp\s*결과|레이스\s*기록)/i.test(first)) return "gp";
+      if (/트랙|서킷/i.test(first) && !/gp|그랑프리/i.test(first)) return "track";
+      if (/차량|머신/i.test(first)) return "car";
+      if (/드라이버/i.test(first)) return "driver";
     }
-    return false;
+    return null;
   }
 
-  function isRaceOrOtherSheet(sheet, bodyText) {
-    if (sheet.querySelector("table") && sheet.querySelectorAll("tr").length >= 5) return true;
-    const posMatches = bodyText.match(/\bP[1-9]\b|\bP1[0-9]\b/g);
-    if (posMatches && posMatches.length >= 4) return true;
-    if (/패스티스트\s*랩|fastest\s*lap/i.test(bodyText) && posMatches && posMatches.length >= 2) return true;
+  function getActiveTabType() {
+    const candidates = document.querySelectorAll(
+      '[aria-selected="true"], [aria-current="page"], [data-active="true"], button.active, [role="tab"].active, [class*="tab" i][class*="active" i], [class*="menu" i][class*="active" i]'
+    );
+    for (const el of candidates) {
+      if (el.closest("#f1-tg-page") || el.closest("#f1-cv-page") || el.closest("#f1-gp-page")) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const kind = classifyMenuText(el.innerText);
+      if (kind) return kind;
+    }
+    return lastClickedTab;
+  }
 
-    const hasTrackHints = /km(?![\s/]*h)|코너|서킷|트랙|circuit|turn|길이|스트리트|다운포스/i.test(bodyText);
-    if (!hasTrackHints && /(섀시|파워유닛|엔진|드라이버\s*순위|통산|출전|라인업)/i.test(bodyText)) {
+  function isRaceOrOtherSheet(sheet, rawTitle, bodyText) {
+    const title = (rawTitle || "").trim();
+    const hasTrackMetrics = /\d+\.\d+\s*km(?![\s/]*h)/i.test(bodyText) && /(코너|서킷|트랙|circuit|turns?)/i.test(bodyText);
+
+    // 1) GP 결과표/순위표/로딩 시트 즉시 제외
+    if (sheet.querySelector("table") && sheet.querySelectorAll("tr").length >= 4) return true;
+    const posMatches = bodyText.match(/\bP[1-9]\b|\bP1[0-9]\b|\bP20\b/g) || [];
+    if (posMatches.length >= 3) return true;
+    if (/패스티스트\s*랩|fastest\s*lap/i.test(bodyText) && !hasTrackMetrics) return true;
+    if (/(불러오는\s*중|로딩\s*중|loading)/i.test(bodyText) && !hasTrackMetrics) return true;
+
+    // 2) 현재 메뉴 탭이 GP / 차량 / 드라이버인 경우 (명확한 서킷 스펙 시트가 아니면 즉시 제외)
+    const tab = getActiveTabType();
+    if (tab === "gp" || tab === "car" || tab === "driver") {
+      if (!hasTrackMetrics) return true;
+    }
+
+    // 3) 제목 자체가 그랑프리/라운드 명칭인 경우 (서킷 고유 명칭/길이 스펙이 없으면 GP 시트)
+    const isGpTitle = /(그랑프리|grand\s*prix|\bgp\b|\bR\d{1,2}\b|라운드)/i.test(title);
+    const hasCircuitNameInTitle = /(서킷|circuit|링|ring|파크|park|스피드웨이|speedway|오토드롬|autodrome|코니쉬|corniche)/i.test(title);
+    if (isGpTitle && !hasCircuitNameInTitle && !hasTrackMetrics) return true;
+
+    // 4) 방금 누른 카드가 GP 라운드 카드인 경우
+    if (/(그랑프리|grand\s*prix|\bR\d{1,2}\b|라운드)/i.test(lastClickedCardText) && !hasTrackMetrics && tab !== "track") {
+      return true;
+    }
+
+    // 5) 차량 / 드라이버 전용 시트 제외
+    if (!hasTrackMetrics && /(섀시|파워유닛|엔진|드라이버\s*순위|통산|출전|라인업|chassis|power\s*unit)/i.test(bodyText)) {
       return true;
     }
     return false;
@@ -1739,7 +1626,7 @@
   }
 
   // =========================================================================
-  // 5. 전체 화면 트랙 페이지 렌더링 (개별 전체 코너 + 줌/팬 + 순차 탐색)
+  // 5. 전체 화면 트랙 페이지 렌더링
   // =========================================================================
   let currentPage = null;
   let currentOriginSheet = null;
@@ -1977,7 +1864,7 @@
       page.querySelectorAll(".tgp-pin").forEach((el) => {
         const isAct = Number(el.dataset.idx) === activeIdx;
         el.classList.toggle("active", isAct);
-        if (isAct && el.parentNode) el.parentNode.appendChild(el); // 선택된 핀을 최상단으로
+        if (isAct && el.parentNode) el.parentNode.appendChild(el);
       });
 
       let activeChip = null;
@@ -1993,7 +1880,6 @@
       focusCornerIfZoomed(c);
     }
 
-    // 줌 버튼 제어
     page.querySelectorAll(".tgp-zbtn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const act = btn.dataset.zoom;
@@ -2008,7 +1894,6 @@
       });
     });
 
-    // 확대 상태 터치 드래그 팬(Pan)
     let dragStart = null;
     mapBox.addEventListener(
       "touchstart",
@@ -2076,7 +1961,6 @@
       historyPushed = true;
     } catch (_) {}
 
-    // GPS 로드 → 전체 코너 검출 및 렌더
     loadGeoJson().then((features) => {
       if (!document.body.contains(page)) return;
       const feature = findGeoFeature(features, data, rawTitle);
@@ -2157,8 +2041,15 @@
   }
 
   // =========================================================================
-  // 6. 기존 바텀 시트 열림 감지 → 전체 화면 자동 전환
+  // 6. 기존 바텀 시트 열림 감지 (GP/차량 페이지 잠금 + 145ms 우선순위 조정)
   // =========================================================================
+  function isOtherOverlayOpen() {
+    return Boolean(
+      document.getElementById("f1-cv-page") ||
+        document.getElementById("f1-gp-page")
+    );
+  }
+
   function findVisibleSheet() {
     const selectors = [
       '[role="dialog"]',
@@ -2174,7 +2065,14 @@
     const visible = nodes.filter((el) => {
       if (el.id === "f1-tg-page" || el.closest("#f1-tg-page")) return false;
       if (el.id === "f1-cv-page" || el.closest("#f1-cv-page")) return false;
-      if (el.classList.contains("f1-tg-origin-hidden") || el.classList.contains("f1-cv-origin-hidden")) return false;
+      if (el.id === "f1-gp-page" || el.closest("#f1-gp-page")) return false;
+      if (
+        el.classList.contains("f1-tg-origin-hidden") ||
+        el.classList.contains("f1-cv-origin-hidden") ||
+        el.classList.contains("f1-gp-origin-hidden")
+      ) {
+        return false;
+      }
       const cs = getComputedStyle(el);
       if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.1) return false;
       const rect = el.getBoundingClientRect();
@@ -2188,16 +2086,18 @@
     return innermost[0] || visible[visible.length - 1];
   }
 
-  let syncTimer = null;
+  let t1 = null;
+  let t2 = null;
   function scheduleSync() {
-    if (closingGuard || currentPage || document.getElementById("f1-cv-page")) return;
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(checkAndOpen, 90);
+    if (closingGuard || currentPage || isOtherOverlayOpen()) return;
+    clearTimeout(t1);
+    clearTimeout(t2);
+    t1 = setTimeout(checkAndOpen, 145);
+    t2 = setTimeout(checkAndOpen, 350);
   }
 
   function checkAndOpen() {
-    if (closingGuard || currentPage || document.getElementById("f1-cv-page")) return;
-    if (isNonTrackTabActive()) return;
+    if (closingGuard || currentPage || isOtherOverlayOpen()) return;
 
     const sheet = findVisibleSheet();
     if (!sheet) return;
@@ -2206,7 +2106,7 @@
     const rawTitle = titleEl ? titleEl.innerText : "";
     const bodyText = sheet.innerText || "";
 
-    if (isRaceOrOtherSheet(sheet, bodyText)) return;
+    if (isRaceOrOtherSheet(sheet, rawTitle, bodyText)) return;
 
     const matched = matchCircuit(rawTitle, bodyText);
     if (!matched) return;
@@ -2217,7 +2117,13 @@
   const observer = new MutationObserver((mutations) => {
     if (closingGuard || currentPage) return;
     for (const m of mutations) {
-      if (m.target && m.target.closest && (m.target.closest("#f1-tg-page") || m.target.closest("#f1-cv-page"))) continue;
+      if (
+        m.target &&
+        m.target.closest &&
+        (m.target.closest("#f1-tg-page") || m.target.closest("#f1-cv-page") || m.target.closest("#f1-gp-page"))
+      ) {
+        continue;
+      }
       scheduleSync();
       break;
     }
@@ -2231,7 +2137,31 @@
       attributes: true,
       attributeFilter: ["class", "style", "hidden", "aria-hidden"]
     });
-    document.addEventListener("click", scheduleSync, true);
+    document.addEventListener(
+      "click",
+      (e) => {
+        const el =
+          e.target && e.target.closest
+            ? e.target.closest("button, [role='tab'], a, [class*='tab' i], [class*='card' i], [class*='item' i], [class*='row' i], [class*='menu' i]")
+            : null;
+        if (el && !el.closest("#f1-tg-page") && !el.closest("#f1-cv-page") && !el.closest("#f1-gp-page")) {
+          const txt = (el.innerText || "").trim();
+          const kind = classifyMenuText(txt);
+          if (kind) {
+            lastClickedTab = kind;
+            lastClickedCardText = "";
+          } else if (/^(시즌\s*목록|전체\s*시즌|홈|←\s*시즌)/i.test(txt)) {
+            lastClickedTab = "unknown";
+            lastClickedCardText = "";
+          } else if (txt.length > 2) {
+            lastClickedCardText = txt.slice(0, 160);
+          }
+        }
+        scheduleSync();
+      },
+      true
+    );
+    document.addEventListener("transitionend", scheduleSync, true);
   }
 
   if (document.readyState === "loading") {
