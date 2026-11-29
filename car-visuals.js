@@ -1,7 +1,7 @@
-/* F1 Library - Modular Car Side-Profile Visuals & Full-Screen Tech Engine (2000-2025) */
+/* F1 Library - Modular Car Side-Profile Visuals & Full-Screen Tech Engine (v2) */
 (function () {
-  if (window.__F1_CAR_VISUALS_V1__) return;
-  window.__F1_CAR_VISUALS_V1__ = true;
+  if (window.__F1_CAR_VISUALS_V2__) return;
+  window.__F1_CAR_VISUALS_V2__ = true;
 
   // =========================================================================
   // 1. 시대별 규정(Era) 정의 (2000-2025)
@@ -168,7 +168,7 @@
     if (/brawn|브라운|bgp/.test(t)) {
       return { team: "BRAWN GP", main: "#f8fafc", sec: "#111318", acc: "#d9f900", wing: "#f8fafc", dark: "#111318", code: "BGP 001" };
     }
-    if (/racing\s*bulls|레이싱\s*불스|vcarb|rb\s*\(vcarb\)|비자\s*캐시앱/.test(t)) {
+    if (/racing\s*bulls|레이싱\s*불스|vcarb|비자\s*캐시앱/.test(t)) {
       if (y >= 2025) return { team: "RACING BULLS", main: "#f8fafc", sec: "#1d4ed8", acc: "#e10600", wing: "#1d4ed8", dark: "#0f1526", code: "VCARB" };
       return { team: "VCARB", main: "#1d4ed8", sec: "#f8fafc", acc: "#e10600", wing: "#1e3a8a", dark: "#0d152a", code: "VCARB" };
     }
@@ -251,7 +251,6 @@
     const tireR = 24;
     const rimR = era.wheel18 ? 15.2 : 11.2;
 
-    // 시대별 리어 윙
     let rearWing = "";
     if (era.id === "ge") {
       rearWing = `
@@ -280,7 +279,6 @@
       `;
     }
 
-    // 시대별 노즈 & 프론트 윙
     let noseAndFront = "";
     if (era.id === "ge") {
       noseAndFront = `
@@ -297,7 +295,6 @@
         <path d="M 346,129 L 386,128" fill="none" stroke="${liv.acc}" stroke-width="2.2"/>
       `;
     } else {
-      // V10 / V8 하이 노즈 + 프론트 윙 지지 필러
       noseAndFront = `
         <path d="M 242,91 L 362,108 L 360,116 L 242,124 Z" fill="url(#cv-body-grad)" />
         <path d="M 250,100 L 358,112" fill="none" stroke="${liv.acc}" stroke-width="2.6" stroke-linecap="round"/>
@@ -307,7 +304,6 @@
       `;
     }
 
-    // 헤일로 (2018-2025)
     const haloSvg = era.halo
       ? `
         <path d="M 203,86 C 213,75 232,75 247,93" fill="none" stroke="#1e293b" stroke-width="5.2" stroke-linecap="round"/>
@@ -315,13 +311,11 @@
       `
       : "";
 
-    // 샤크핀 (2017-2025)
     const sharkFinSvg =
       era.id === "ge" || era.id === "wide"
         ? `<path d="M 188,69 L 110,80 L 104,96 L 192,88 Z" fill="${liv.sec}" opacity="0.92"/>`
         : "";
 
-    // 휠 렌더러 (18인치 커버 vs 13인치 스포크 + 그루브 표시)
     function renderWheel(cx) {
       const spokes = era.wheel18
         ? `
@@ -370,6 +364,7 @@
     const noseTipAccent = liv.acc2
       ? `<circle cx="372" cy="123" r="4.5" fill="${liv.acc2}" opacity="0.9"/>`
       : "";
+    const lightBody = ["#f8fafc", "#f1f5f9", "#cbd5e1", "#ffd700", "#facc15"].includes(liv.main);
 
     return `
       <svg class="cv-svg" viewBox="0 0 420 172" xmlns="http://www.w3.org/2000/svg">
@@ -390,11 +385,9 @@
           </radialGradient>
         </defs>
 
-        <!-- 바닥 기준선 & 그림자 -->
         <ellipse cx="215" cy="141" rx="176" ry="8" fill="url(#cv-shadow)" />
         <line x1="22" y1="138.5" x2="398" y2="138.5" stroke="rgba(148,163,184,0.22)" stroke-width="1" stroke-dasharray="3 4"/>
 
-        <!-- 치수선 가이드 (블루프린트 느낌) -->
         <g opacity="0.55" style="pointer-events:none;">
           <line x1="${rcx}" y1="149" x2="${fcx}" y2="149" stroke="#64748b" stroke-width="1"/>
           <line x1="${rcx}" y1="145" x2="${rcx}" y2="153" stroke="#64748b" stroke-width="1"/>
@@ -404,66 +397,48 @@
           <text x="386" y="160" text-anchor="end" fill="#64748b" font-size="6.8" font-weight="700">FRONT →</text>
         </g>
 
-        <!-- 플로어 & 리어 디퓨저 -->
         <path d="M 60,122 L 88,131 L 298,131 L 292,124 L 84,122 Z" fill="#0d1118" stroke="rgba(255,255,255,0.14)" stroke-width="0.8"/>
 
-        <!-- 리어 서스펜션 암 & 배기구 -->
         <line x1="${rcx}" y1="${wcy - 8}" x2="124" y2="106" stroke="#475569" stroke-width="2.2"/>
         <line x1="${rcx}" y1="${wcy + 6}" x2="126" y2="124" stroke="#475569" stroke-width="2.2"/>
         <line x1="${fcx}" y1="${wcy - 8}" x2="282" y2="104" stroke="#475569" stroke-width="2.2"/>
         <line x1="${fcx}" y1="${wcy + 6}" x2="284" y2="122" stroke="#475569" stroke-width="2.2"/>
 
-        <!-- 리어 윙 -->
         ${rearWing}
-
-        <!-- 샤크핀 (해당 시대) -->
         ${sharkFinSvg}
 
-        <!-- T-캠 (온보드 카메라) -->
         <rect x="191" y="61" width="12" height="3.2" rx="1.2" fill="#e10600"/>
         <rect x="195.5" y="64" width="3" height="5" fill="#cbd5e1"/>
 
-        <!-- 메인 모노코크 & 엔진 커버 -->
         <path d="M 88,108 L 116,95 C 146,80 174,69 194,68 L 204,68 L 208,88 L 246,92 L 246,126 L 94,126 Z" fill="url(#cv-body-grad)" stroke="rgba(255,255,255,0.12)" stroke-width="0.9"/>
-
-        <!-- 에어박스 인테이크 -->
         <ellipse cx="204" cy="74" rx="3.4" ry="5.5" fill="#070a10" stroke="rgba(255,255,255,0.22)" stroke-width="0.8"/>
 
-        <!-- 드라이버 헬멧 & 바이저 -->
         <g>
           <circle cx="217" cy="86" r="8" fill="${liv.acc}" stroke="#0f172a" stroke-width="1.2"/>
           <path d="M 218,83 L 225,84 L 224,88 L 217,87 Z" fill="#0b101a"/>
           <path d="M 212,81 Q 218,78 223,81" fill="none" stroke="#ffffff" stroke-width="1.1" opacity="0.7"/>
         </g>
 
-        <!-- 콕핏 테두리 & 헤일로 -->
         <path d="M 205,89 L 244,92" fill="none" stroke="#0b0f17" stroke-width="3.2"/>
         ${haloSvg}
-
-        <!-- 노즈 콘 & 프론트 윙 -->
         ${noseAndFront}
         ${noseTipAccent}
 
-        <!-- 사이드포드 (언더컷 볼륨 & 라디에이터 흡기구) -->
         <path d="M 118,125 C 138,106 176,97 236,98 L 246,102 L 242,126 Z" fill="url(#cv-sidepod-grad)" stroke="rgba(255,255,255,0.18)" stroke-width="0.9"/>
         <path d="M 122,123 C 154,113 194,108 238,108" fill="none" stroke="${liv.acc}" stroke-width="2.5" stroke-linecap="round"/>
         <path d="M 238,100 L 246,103 L 244,119 L 236,117 Z" fill="#070a10" stroke="rgba(255,255,255,0.2)" stroke-width="0.7"/>
 
-        <!-- 엔진 커버 차명 마킹 -->
-        <text x="166" y="90" text-anchor="middle" fill="${liv.main === "#f8fafc" || liv.main === "#f1f5f9" || liv.main === "#cbd5e1" || liv.main === "#ffd700" || liv.main === "#facc15" ? "#0f172a" : "#ffffff"}" font-size="8.2" font-weight="900" letter-spacing="0.8" opacity="0.88" style="pointer-events:none;">${shortCode}</text>
+        <text x="166" y="90" text-anchor="middle" fill="${lightBody ? "#0f172a" : "#ffffff"}" font-size="8.2" font-weight="900" letter-spacing="0.8" opacity="0.88" style="pointer-events:none;">${shortCode}</text>
 
-        <!-- 리어 & 프론트 휠 -->
         ${renderWheel(rcx)}
         ${renderWheel(fcx)}
-
-        <!-- 인터랙티브 파츠 핀 -->
         ${pinsSvg}
       </svg>
     `;
   }
 
   // =========================================================================
-  // 4. 위키피디아 실제 차량 사진 로더 (CORS 지원)
+  // 4. 위키피디아 실제 차량 사진 로더
   // =========================================================================
   async function fetchRealCarPhoto(chassisName, teamName, year) {
     const cleanChassis = (chassisName || "").replace(/\(.*?\)/g, "").trim();
@@ -501,9 +476,7 @@
             url: hit.fullurl || `https://en.wikipedia.org/wiki/${encodeURIComponent(hit.title)}`
           };
         }
-      } catch (_) {
-        // 다음 검색어 시도
-      }
+      } catch (_) {}
     }
     return null;
   }
@@ -639,10 +612,7 @@
         border-radius: 7px;
         cursor: pointer;
       }
-      .cvp-mode-btn.active {
-        background: #e10600;
-        color: #ffffff;
-      }
+      .cvp-mode-btn.active { background: #e10600; color: #ffffff; }
       .cvp-stage {
         position: relative;
         background-color: #070a11;
@@ -686,11 +656,7 @@
         border-radius: 10px;
         background: #0d121c;
       }
-      .cvp-photo-meta {
-        font-size: 11px;
-        color: #94a3b8;
-        text-align: center;
-      }
+      .cvp-photo-meta { font-size: 11px; color: #94a3b8; text-align: center; }
       .cvp-photo-meta a { color: #38bdf8; text-decoration: none; }
       .cvp-tires {
         display: flex;
@@ -701,13 +667,7 @@
         scrollbar-width: none;
       }
       .cvp-tires::-webkit-scrollbar { display: none; }
-      .cvp-tire-label {
-        font-size: 10.5px;
-        color: #94a3b8;
-        font-weight: 700;
-        flex: 0 0 auto;
-        margin-right: 2px;
-      }
+      .cvp-tire-label { font-size: 10.5px; color: #94a3b8; font-weight: 700; flex: 0 0 auto; margin-right: 2px; }
       .cvp-tire-btn {
         flex: 0 0 auto;
         display: inline-flex;
@@ -722,16 +682,8 @@
         border-radius: 999px;
         cursor: pointer;
       }
-      .cvp-tire-btn.active {
-        border-color: #ffffff;
-        background: rgba(255, 255, 255, 0.15);
-        color: #ffffff;
-      }
-      .cvp-tire-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-      }
+      .cvp-tire-btn.active { border-color: #ffffff; background: rgba(255, 255, 255, 0.15); color: #ffffff; }
+      .cvp-tire-dot { width: 8px; height: 8px; border-radius: 50%; }
       .cvp-part-chips {
         display: flex;
         gap: 6px;
@@ -751,40 +703,17 @@
         border-radius: 999px;
         cursor: pointer;
       }
-      .cvp-part-chip.active {
-        background: #e10600;
-        border-color: #ff4d47;
-        color: #ffffff;
-      }
+      .cvp-part-chip.active { background: #e10600; border-color: #ff4d47; color: #ffffff; }
       .cvp-part-box {
         background: rgba(225, 6, 0, 0.09);
         border: 1px solid rgba(225, 6, 0, 0.3);
         border-radius: 12px;
         padding: 11px 12px;
       }
-      .cvp-part-title {
-        font-size: 13.5px;
-        font-weight: 800;
-        color: #ffffff;
-        margin-bottom: 4px;
-      }
-      .cvp-part-desc {
-        font-size: 12.8px;
-        line-height: 1.55;
-        color: #e2e8f0;
-        margin: 0;
-      }
-      .cvp-sec-title {
-        font-size: 13px;
-        font-weight: 800;
-        color: #f8fafc;
-        margin: 0 0 10px;
-      }
-      .cvp-specs {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 8px;
-      }
+      .cvp-part-title { font-size: 13.5px; font-weight: 800; color: #ffffff; margin-bottom: 4px; }
+      .cvp-part-desc { font-size: 12.8px; line-height: 1.55; color: #e2e8f0; margin: 0; }
+      .cvp-sec-title { font-size: 13px; font-weight: 800; color: #f8fafc; margin: 0 0 10px; }
+      .cvp-specs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
       .cvp-spec {
         background: rgba(255, 255, 255, 0.04);
         border: 1px solid rgba(255, 255, 255, 0.08);
@@ -793,14 +722,7 @@
       }
       .cvp-spec-k { font-size: 10.5px; color: #94a3b8; margin-bottom: 3px; }
       .cvp-spec-v { font-size: 12.8px; font-weight: 800; color: #f8fafc; line-height: 1.35; }
-      .cvp-archive-list {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        font-size: 12.5px;
-        line-height: 1.5;
-        color: #cbd5e1;
-      }
+      .cvp-archive-list { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; line-height: 1.5; color: #cbd5e1; }
       .cvp-archive-row {
         background: rgba(255, 255, 255, 0.03);
         border: 1px solid rgba(255, 255, 255, 0.06);
@@ -812,36 +734,43 @@
   }
 
   // =========================================================================
-  // 6. 차량 시트 판별 & 연도/차명 추출
+  // 6. 강화된 탭 추적 & 차량 시트 판별 엔진 (v2)
   // =========================================================================
+  let lastClickedTab = "unknown";
+
+  function classifyTabText(raw) {
+    const clean = (raw || "").replace(/[^\w가-힣\s]/g, " ").replace(/\s+/g, " ").trim();
+    if (!clean || clean.length > 26) return null;
+    if (/(^|\s)(차량|머신|cars?|constructors?)(\s|$)/i.test(clean) && !/트랙|드라이버|gp/i.test(clean)) return "car";
+    if (/(^|\s)(트랙|서킷|tracks?|circuits?)(\s|$)/i.test(clean) && !/차량|드라이버|gp/i.test(clean)) return "track";
+    if (/(^|\s)(드라이버|drivers?)(\s|$)/i.test(clean) && !/차량|트랙|gp/i.test(clean)) return "driver";
+    if (/(^|\s)(gp|gp\s*기록|그랑프리|races?|results?)(\s|$)/i.test(clean) && !/차량|트랙|드라이버/i.test(clean)) return "gp";
+    return null;
+  }
+
   function getActiveTabType() {
-    const activeTabs = document.querySelectorAll(
-      '[aria-selected="true"], [aria-current="page"], .active, [class*="active" i]'
+    const candidates = document.querySelectorAll(
+      '[aria-selected="true"], [aria-current="page"], [data-active="true"], button.active, [role="tab"].active, [class*="tab" i][class*="active" i], [class*="menu" i][class*="active" i]'
     );
-    for (const el of activeTabs) {
+    for (const el of candidates) {
       if (el.closest("#f1-cv-page") || el.closest("#f1-tg-page")) continue;
-      const txt = (el.innerText || "").trim();
-      if (txt.length > 0 && txt.length < 18) {
-        if (/^(차량|머신|cars?|constructors?)$/i.test(txt)) return "car";
-        if (/^(트랙|서킷|tracks?|circuits?)$/i.test(txt)) return "track";
-        if (/^(드라이버|drivers?)$/i.test(txt)) return "driver";
-        if (/^(gp|gp\s*기록|races?|results?)$/i.test(txt)) return "gp";
-      }
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const kind = classifyTabText(el.innerText);
+      if (kind) return kind;
     }
-    return "unknown";
+    return lastClickedTab;
   }
 
   function detectSeasonYear(sheetText) {
     const m1 = (sheetText || "").match(/\b(200[0-9]|201[0-9]|202[0-5])\b/);
     if (m1) return Number(m1[1]);
 
-    // 상단 시즌 셀렉트박스에서 현재 시즌 읽기
     const selects = document.querySelectorAll("select");
     for (const sel of selects) {
       const val = (sel.value || "").match(/^(200[0-9]|201[0-9]|202[0-5])$/);
       if (val) return Number(val[1]);
     }
-    // 화면 상단 시즌 타이틀 텍스트에서 읽기
     const headings = document.querySelectorAll("h1, h2, h3, [class*='season' i]");
     for (const h of headings) {
       if (h.closest("#f1-cv-page")) continue;
@@ -853,33 +782,37 @@
 
   function isCarSheet(sheet, rawTitle, bodyText) {
     const title = (rawTitle || "").trim();
-    if (!title || /^(북마크|bookmark|저장된|필터|검색)/i.test(title)) return false;
+    const headChunk = (title + " " + bodyText.slice(0, 260)).trim();
+    if (!headChunk) return false;
+    if (/^(북마크|bookmark|저장된|필터|검색)/i.test(title)) return false;
 
-    const tab = getActiveTabType();
-    if (tab === "track" || tab === "driver" || tab === "gp") return false;
-
-    // GP 순위표 제외
+    // GP 순위표(P1~P20) 제외
     if (sheet.querySelector("table") && sheet.querySelectorAll("tr").length >= 5) return false;
     const posMatches = bodyText.match(/\bP[1-9]\b|\bP1[0-9]\b/g);
     if (posMatches && posMatches.length >= 4) return false;
 
-    // 트랙 시트 제외
-    if (/km\b/i.test(bodyText) && /(코너|서킷|트랙|랩|circuit|turn)/i.test(bodyText)) return false;
+    // 실제 트랙 시트 제외 (km/h는 제외하지 않도록 보정!)
+    const hasCircuitLength = /\d+\.\d+\s*km(?![\s/]*h)/i.test(bodyText) && /(코너|서킷|트랙|랩|circuit|turns?)/i.test(bodyText);
+    if (hasCircuitLength) return false;
 
-    // 차량 탭이 열려 있으면 바로 차량 시트로 인정
+    const tab = getActiveTabType();
     if (tab === "car") return true;
+    if (tab === "track" || tab === "driver" || tab === "gp") return false;
 
-    // 북마크 등에서 열린 경우 본문 키워드/섀시 코드로 정밀 판별
-    const hasCarKeywords = /(섀시|파워유닛|엔진\s*공급|컨스트럭터|chassis|power\s*unit|라인업|터보\s*하이브리드|v10|v8)/i.test(bodyText);
-    const hasChassisCode = /\b(SF-?\d\d|RB\d\d?|MCL\d\d|MP4-\d\d|W0?\d|W1\d|AMR\d\d|A52\d|FW\d\d|VF-\d\d|C\d\d|AT0\d|VCARB|BGP\s*001|F200\d|R2\d|STR\d\d?|RP\d\d|VJM\d\d|TF10\d|RA10\d|E2\d)\b/i.test(
-      title + " " + bodyText.slice(0, 220)
-    );
-    return hasCarKeywords || hasChassisCode;
+    // 탭을 알 수 없는 경우(북마크 등에서 직접 열었을 때) 정밀 판별
+    const isDriverBio = /(출생|생년월일|국적|통산\s*우승|통산\s*포디움|드라이버\s*번호|nationality|born)/i.test(bodyText) && !/(섀시|파워유닛|chassis|power\s*unit)/i.test(bodyText);
+    if (isDriverBio) return false;
+
+    const hasChassisCode = /\b(SF-?\d{2,3}[A-Z]?|RB\d{1,2}[A-Z]?|MCL\d{2}[A-Z]?|MP4[-\/]?\d{2}[A-Z]?|W0?\d[A-Z]?|W1\d[A-Z]?|AMR\d{2}|A52\d|FW\d{2}[A-Z]?|VF-?\d{2}|C\d{2}[A-Z]?|AT0\d|VCARB\s*0?\d|BGP\s*001|F200\d|F1-?\d{2}|F60|F10|F14\s*T|F150|R2\d|R3\d|RS\d{2}|STR\d{1,2}|RP\d{2}|VJM\d{2}|TF10\d|RA10\d|E2\d)\b/i.test(headChunk);
+    const hasCarWords = /(섀시|파워유닛|엔진|컨스트럭터|머신|차량|chassis|power\s*unit|engine|constructor|라인업|v10|v8|하이브리드)/i.test(bodyText);
+    const hasTeamTitle = /(ferrari|red\s*bull|mclaren|mercedes|aston|williams|alpine|renault|brawn|haas|sauber|alfa|toro|alphatauri|racing\s*bulls|vcarb|lotus|toyota|honda|jordan|jaguar|benetton|minardi|force\s*india|페라리|레드불|맥라렌|메르세데스|애스턴|윌리엄스|알핀|르노|브라운|하스|자우버|알파|토로|레이싱|로터스|토요타|혼다|조던|재규어)/i.test(title);
+
+    return hasChassisCode || (hasTeamTitle && hasCarWords) || /(섀시|파워유닛|chassis|power\s*unit)/i.test(bodyText);
   }
 
   function extractChassisCode(title, bodyText) {
     const m = (title + " " + bodyText).match(
-      /\b(SF-?\d{2,3}[A-Z]?|RB\d{1,2}[A-Z]?|MCL\d{2}[A-Z]?|MP4[-\/]\d{2}[A-Z]?|W\d{2}[A-Z]?|AMR\d{2}|A52\d|FW\d{2}[A-Z]?|VF-\d{2}|C\d{2}[A-Z]?|AT0\d|VCARB\s*0\d|BGP\s*001|F200\d|F1-2000|F1-\d{2}|F60|F10|F14\s*T|F150|R2\d|R3\d|RS\d{2}|STR\d{1,2}|RP\d{2}|VJM\d{2}|TF10\d|RA10\d|E2\d|EJ1\d|PS0\d)\b/i
+      /\b(SF-?\d{2,3}[A-Z]?|RB\d{1,2}[A-Z]?|MCL\d{2}[A-Z]?|MP4[-\/]?\d{2}[A-Z]?|W\d{2}[A-Z]?|AMR\d{2}|A52\d|FW\d{2}[A-Z]?|VF-?\d{2}|C\d{2}[A-Z]?|AT0\d|VCARB\s*0?\d|BGP\s*001|F200\d|F1-2000|F1-?\d{2}|F60|F10|F14\s*T|F150|R2\d|R3\d|RS\d{2}|STR\d{1,2}|RP\d{2}|VJM\d{2}|TF10\d|RA10\d|E2\d|EJ1\d|PS0\d)\b/i
     );
     return m ? m[1].toUpperCase() : "";
   }
@@ -976,7 +909,7 @@
     setTimeout(() => {
       page.remove();
       closingGuard = false;
-    }, 300);
+    }, 320);
   }
 
   window.addEventListener("popstate", () => {
@@ -987,11 +920,12 @@
     injectStyles();
     if (currentPage) currentPage.remove();
 
-    const year = detectSeasonYear(rawTitle + " " + bodyText);
+    const safeTitle = (rawTitle || bodyText.split("\n").find((l) => l.trim().length > 1) || "F1 Machine").trim();
+    const year = detectSeasonYear(safeTitle + " " + bodyText);
     const era = getEra(year);
-    const liv = getLivery(rawTitle + " " + bodyText.slice(0, 260), year);
-    const chassis = extractChassisCode(rawTitle, bodyText);
-    const originLines = extractOriginLines(sheet, rawTitle);
+    const liv = getLivery(safeTitle + " " + bodyText.slice(0, 300), year);
+    const chassis = extractChassisCode(safeTitle, bodyText);
+    const originLines = extractOriginLines(sheet, safeTitle);
     const originBmBtn = findOriginBookmarkBtn(sheet);
 
     hideOrigin(sheet);
@@ -1026,7 +960,7 @@
       <header class="cvp-header">
         <button type="button" class="cvp-back">← 목록</button>
         <div class="cvp-title-wrap">
-          <h1 class="cvp-title">${rawTitle.trim()}</h1>
+          <h1 class="cvp-title">${safeTitle}</h1>
           <div class="cvp-sub">${year} 시즌 · ${liv.team}${chassis ? ` · ${chassis}` : ""}</div>
         </div>
         ${originBmBtn ? `<button type="button" class="cvp-bm-btn">${(originBmBtn.innerText || "북마크").trim().slice(0, 6)}</button>` : ""}
@@ -1098,7 +1032,6 @@
       });
     }
 
-    // 측면 도면 ↔ 실제 사진 전환
     let photoLoaded = false;
     const svgWrap = page.querySelector(".cvp-svg-wrap");
     const photoBox = page.querySelector(".cvp-photo-box");
@@ -1118,7 +1051,7 @@
           photoBox.style.display = "flex";
           if (!photoLoaded) {
             photoLoaded = true;
-            const photo = await fetchRealCarPhoto(chassis || rawTitle, liv.team, year);
+            const photo = await fetchRealCarPhoto(chassis || safeTitle, liv.team, year);
             if (photo) {
               photoBox.innerHTML = `
                 <img class="cvp-photo-img" src="${photo.src}" alt="${photo.title}" loading="lazy" />
@@ -1132,7 +1065,6 @@
       });
     });
 
-    // 파츠 핀 / 칩 & 타이어 컴파운드 클릭 처리
     page.addEventListener("click", (e) => {
       const partTarget = e.target.closest(".cv-pin, .cvp-part-chip");
       if (partTarget) {
@@ -1153,7 +1085,7 @@
     currentPage = page;
 
     try {
-      history.pushState({ f1CarPage: rawTitle }, "");
+      history.pushState({ f1CarPage: safeTitle }, "");
       historyPushed = true;
     } catch (_) {}
 
@@ -1162,7 +1094,7 @@
   }
 
   // =========================================================================
-  // 8. 기존 차량 시트 열림 감지 → 전체 화면 자동 전환
+  // 8. 기존 차량 시트 열림 감지 (애니메이션 재검사 포함)
   // =========================================================================
   function findVisibleSheet() {
     const selectors = [
@@ -1193,11 +1125,14 @@
     return innermost[0] || visible[visible.length - 1];
   }
 
-  let syncTimer = null;
+  let t1 = null;
+  let t2 = null;
   function scheduleSync() {
     if (closingGuard || currentPage || document.getElementById("f1-tg-page")) return;
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(checkAndOpen, 110);
+    clearTimeout(t1);
+    clearTimeout(t2);
+    t1 = setTimeout(checkAndOpen, 90);
+    t2 = setTimeout(checkAndOpen, 320);
   }
 
   function checkAndOpen() {
@@ -1231,7 +1166,19 @@
       attributes: true,
       attributeFilter: ["class", "style", "hidden", "aria-hidden"]
     });
-    document.addEventListener("click", scheduleSync, true);
+    document.addEventListener(
+      "click",
+      (e) => {
+        const clickable = e.target && e.target.closest ? e.target.closest("button, [role='tab'], a, [class*='tab' i], [class*='card' i], [class*='menu' i]") : null;
+        if (clickable && !clickable.closest("#f1-cv-page") && !clickable.closest("#f1-tg-page")) {
+          const kind = classifyTabText(clickable.innerText);
+          if (kind) lastClickedTab = kind;
+        }
+        scheduleSync();
+      },
+      true
+    );
+    document.addEventListener("transitionend", scheduleSync, true);
   }
 
   if (document.readyState === "loading") {
