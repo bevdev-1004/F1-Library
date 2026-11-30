@@ -1,14 +1,23 @@
-/* F1 Library - Zero-Flicker Pure CSS Dark / Light Theme Switcher (v3) */
+/* F1 Library - Zero-Flicker Universal Dark / Light Theme Switcher (v4) */
 (function () {
-  if (window.__F1_THEME_SWITCHER_V3__) return;
-  window.__F1_THEME_SWITCHER_V3__ = true;
+  if (window.__F1_THEME_SWITCHER_V4__) return;
+  window.__F1_THEME_SWITCHER_V4__ = true;
 
   const STORAGE_KEY = "f1_library_theme_v1";
   const DARK_ACCENT_VARS = new Set();
+  let isCompiling = false;
+  let probeCtx = null;
 
   // =========================================================================
-  // 1. 색상 파싱 유틸리티 (Hex, rgb/rgba, CSS4 space rgb, hsl/hsla 완벽 지원)
+  // 1. 범용 색상 파서 (Hex, rgb/rgba, CSS4 space rgb, hsl, Tailwind var, oklch)
   // =========================================================================
+  function stripTwOpacity(str) {
+    if (!str) return "";
+    return String(str)
+      .replace(/\s*\/\s*var\(\s*--tw-[a-z-]+-opacity(?:\s*,\s*[^)]+)?\s*\)/gi, "")
+      .replace(/,\s*var\(\s*--tw-[a-z-]+-opacity(?:\s*,\s*[^)]+)?\s*\)/gi, ", 1");
+  }
+
   function hslToRgb(h, s, l) {
     h = ((h % 360) + 360) % 360;
     s /= 100;
@@ -35,14 +44,34 @@
     return { r, g, b, a, chroma, lum, isNeutral };
   }
 
+  function parseViaCanvas(str) {
+    if (!/^(oklch|oklab|lab|lch|color|color-mix|hwb)\(/i.test(str)) return null;
+    try {
+      if (!probeCtx) {
+        const cv = document.createElement("canvas");
+        cv.width = 1;
+        cv.height = 1;
+        probeCtx = cv.getContext("2d", { willReadFrequently: true });
+      }
+      probeCtx.clearRect(0, 0, 1, 1);
+      probeCtx.fillStyle = "rgba(0,0,0,0)";
+      probeCtx.fillStyle = str;
+      probeCtx.fillRect(0, 0, 1, 1);
+      const d = probeCtx.getImageData(0, 0, 1, 1).data;
+      if (d[3] === 0 && !/\/\s*0(?:\.0+)?\s*\)/.test(str)) return null;
+      return enrichColor(d[0], d[1], d[2], d[3] / 255);
+    } catch (_) {
+      return null;
+    }
+  }
+
   function parseColor(raw) {
     if (!raw || typeof raw !== "string") return null;
-    const s = raw.trim().toLowerCase().replace(/\/\s*var\([^)]+\)/g, "/ 1");
+    const s = stripTwOpacity(raw).trim().toLowerCase();
     if (!s || s === "transparent" || s === "inherit" || s === "currentcolor" || s === "none") return null;
     if (s === "white") return enrichColor(255, 255, 255, 1);
     if (s === "black") return enrichColor(0, 0, 0, 1);
 
-    // Hex (#rgb, #rgba, #rrggbb, #rrggbbaa)
     const hm = s.match(/^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/);
     if (hm) {
       const hex = hm[1];
@@ -61,18 +90,15 @@
       return enrichColor(r, g, b, a);
     }
 
-    // rgb() / rgba() (콤마·공백·슬래시 모두 허용)
-    const rm = s.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/);
+    const rm = s.match(/^rgba?\(\s*([\d.]+%?)\s*[,\s]\s*([\d.]+%?)\s*[,\s]\s*([\d.]+%?)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/);
     if (rm) {
-      const r = Math.min(255, Number(rm[1]));
-      const g = Math.min(255, Number(rm[2]));
-      const b = Math.min(255, Number(rm[3]));
+      const ch = (v) => (v.endsWith("%") ? Math.round((parseFloat(v) / 100) * 255) : Math.min(255, Number(v)));
+      const r = ch(rm[1]), g = ch(rm[2]), b = ch(rm[3]);
       let a = 1;
       if (rm[4] !== undefined) a = rm[4].endsWith("%") ? parseFloat(rm[4]) / 100 : parseFloat(rm[4]);
       return enrichColor(r, g, b, a);
     }
 
-    // hsl() / hsla()
     const slm = s.match(/^hsla?\(\s*([\d.]+)(?:deg)?\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/);
     if (slm) {
       const [r, g, b] = hslToRgb(Number(slm[1]), Number(slm[2]), Number(slm[3]));
@@ -81,20 +107,24 @@
       return enrichColor(r, g, b, a);
     }
 
-    return null;
+    return parseViaCanvas(s);
   }
 
   function extractColorTokens(str) {
     if (!str) return [];
-    return str.match(/#[0-9a-f]{3,8}\b|rgba?\([^)]+\)|hsla?\([^)]+\)/gi) || [];
+    return (
+      str.match(
+        /#[0-9a-f]{3,8}\b|rgba?\([^)]+\)|hsla?\([^)]+\)|oklch\([^)]+\)|oklab\([^)]+\)|color\([^)]+\)/gi
+      ) || []
+    );
   }
 
   function isDarkNeutral(c) {
-    return Boolean(c && c.isNeutral && c.lum < 0.32);
+    return Boolean(c && c.isNeutral && c.lum < 0.33);
   }
 
   function isTranslucentWhite(c) {
-    return Boolean(c && c.chroma <= 25 && c.lum > 0.78 && c.a > 0.01 && c.a <= 0.34);
+    return Boolean(c && c.chroma <= 25 && c.lum > 0.78 && c.a > 0.01 && c.a <= 0.38);
   }
 
   function mapBgColor(c) {
@@ -106,7 +136,7 @@
     if (isDarkNeutral(c)) {
       if (c.a >= 0.95) {
         if (c.lum < 0.082) return "#f1f5f9";
-        if (c.lum < 0.175) return "#ffffff";
+        if (c.lum < 0.185) return "#ffffff";
         return "#e8eef6";
       }
       if (c.a >= 0.42) {
@@ -124,7 +154,6 @@
       if (c.lum >= 0.44) return "#475569";
       return null;
     }
-    // 다크 모드용 밝은 파스텔/형광 글자 가독성 보정
     if (c.lum >= 0.64) {
       if (c.r > 180 && c.g > 135 && c.b < 145) return "#b45309";
       if (c.b > 165 && c.g > 140 && c.r < 145) return "#0369a1";
@@ -140,15 +169,24 @@
     if (isTranslucentWhite(c)) {
       return `rgba(15, 23, 42, ${Math.min(0.2, Math.max(0.1, c.a * 1.1)).toFixed(3)})`;
     }
-    if (isDarkNeutral(c) && c.a >= 0.38) {
+    if (isDarkNeutral(c) && c.a >= 0.35) {
       return "rgba(15, 23, 42, 0.14)";
     }
     return null;
   }
 
-  function classifyGradient(raw) {
+  function resolveVarsForCheck(val, rawRootVars) {
+    if (!val || !val.includes("var(")) return stripTwOpacity(val);
+    return stripTwOpacity(val).replace(/var\(\s*(--[a-zA-Z0-9_-]+)(?:\s*,\s*([^)]+))?\s*\)/g, (_, name, fb) => {
+      if (rawRootVars.has(name)) return rawRootVars.get(name);
+      return fb ? fb.trim() : "";
+    });
+  }
+
+  function classifyGradient(raw, rawRootVars) {
     if (!raw || !/gradient\(/i.test(raw)) return null;
-    const parsed = extractColorTokens(raw)
+    const resolved = resolveVarsForCheck(raw, rawRootVars);
+    const parsed = extractColorTokens(resolved)
       .map(parseColor)
       .filter((c) => c && c.a >= 0.03);
     if (!parsed.length) return null;
@@ -172,7 +210,7 @@
   }
 
   // =========================================================================
-  // 2. index.html 스타일시트 → 순수 CSS 라이트 시트 자동 컴파일 (Zero Flicker)
+  // 2. 스타일시트 전체 → 순수 CSS 라이트 시트 컴파일러 (Tailwind / @layer / 변수 대응)
   // =========================================================================
   function splitSelectors(selText) {
     const out = [];
@@ -202,19 +240,18 @@
         if (/^(html|:root)[\s.:#\[]/.test(s)) {
           return s.replace(/^(html|:root)/, 'html[data-theme="light"]');
         }
-        // :where()는 특이도(specificity) 0 → 원래 규칙의 우선순위/활성 상태를 절대 깨뜨리지 않음
-        return `:where(html[data-theme="light"]) ${s}`;
+        return `html[data-theme="light"] ${s}`;
       })
       .filter(Boolean)
       .join(", ");
   }
 
-  function mapCssCustomProp(name, rawVal) {
+  function mapCssCustomProp(name, rawVal, rawRootVars) {
     const n = name.toLowerCase();
     const val = rawVal.trim();
 
     if (/gradient\(/i.test(val)) {
-      const g = classifyGradient(val);
+      const g = classifyGradient(val, rawRootVars);
       if (g === "hero") return "linear-gradient(165deg, #ffffff 0%, #fff4f4 100%)";
       if (g === "surface") return "linear-gradient(165deg, #ffffff 0%, #f8fafc 100%)";
       if (g === "brand-dark") DARK_ACCENT_VARS.add(name);
@@ -246,7 +283,6 @@
       return mapBgColor(c);
     }
 
-    // 변수명에 힌트가 없는 경우 명도/투명도로 자동 분류
     if (isDarkNeutral(c)) return mapBgColor(c);
     if (isTranslucentWhite(c)) return mapBorderColor(c);
     if (c.lum >= 0.46 && c.a >= 0.6) return mapFgColor(c);
@@ -255,18 +291,24 @@
 
   function compileBaseLightCss() {
     DARK_ACCENT_VARS.clear();
-    const rootVars = [];
+    const rawRootVars = new Map();
+    const lightRootVars = new Map();
+    const rootVarDecls = [];
     const rulesOut = [];
+    const accentWhiteTextOut = [];
+    const accentRawSelectors = [];
+    const lightTextRawSelectors = [];
 
-    function extractRootVarsFromRule(rule) {
+    function collectRootVars(rule) {
       const sel = (rule.selectorText || "").trim();
       if (!/^(:root|html|body)(\s*,\s*(:root|html|body))*$/i.test(sel)) return;
       const cssText = rule.cssText || "";
-      const re = /(--[a-zA-Z0-9_-]+)\s*:\s*([^;{}]+);/g;
+      const re = /(--[a-zA-Z0-9_-]+)\s*:\s*([^;{}]+)/g;
       let m;
       while ((m = re.exec(cssText)) !== null) {
-        const mapped = mapCssCustomProp(m[1], m[2]);
-        if (mapped) rootVars.push(`${m[1]}: ${mapped};`);
+        const name = m[1].trim();
+        const val = m[2].trim();
+        rawRootVars.set(name, val);
       }
     }
 
@@ -285,40 +327,73 @@
 
       let isSolidDarkAccent = false;
 
-      // 1) 배경 (그라데이션 / 단색 / 브랜드 강조색 순서 보존)
-      const gradSource = /gradient\(/i.test(bgImg) ? bgImg : /gradient\(/i.test(bgSh) ? bgSh : "";
-      if (gradSource && !gradSource.includes("var(")) {
-        const g = classifyGradient(gradSource);
-        if (g === "hero") {
-          decls.push("background-image: linear-gradient(165deg, #ffffff 0%, #fff4f4 100%);");
-        } else if (g === "surface") {
-          decls.push("background-image: linear-gradient(165deg, #ffffff 0%, #f8fafc 100%);");
-        } else if (g === "brand-dark") {
+      // 1) Tailwind 그라데이션 변수 (--tw-gradient-from / via / to) 직접 변환
+      const twGradProps = [
+        ["--tw-gradient-from", "#ffffff"],
+        ["--tw-gradient-via", "#f8fafc"],
+        ["--tw-gradient-to", "#f1f5f9"]
+      ];
+      for (const [gp, lightRep] of twGradProps) {
+        const gVal = (st.getPropertyValue(gp) || "").trim();
+        if (!gVal) continue;
+        const tok = extractColorTokens(gVal)[0];
+        if (!tok) continue;
+        const c = parseColor(tok);
+        if (!c) continue;
+        if (isDarkNeutral(c)) {
+          const rep = c.a <= 0.02 ? "rgba(255, 255, 255, 0)" : lightRep;
+          decls.push(`${gp}: ${gVal.replace(tok, rep)};`);
+        } else if (!c.isNeutral && c.a >= 0.65 && c.lum < 0.56 && gp === "--tw-gradient-from") {
           isSolidDarkAccent = true;
-          decls.push(`background-image: ${gradSource};`);
         }
       }
 
-      if (bgCol && !bgCol.includes("var(")) {
-        const c = parseColor(bgCol);
+      // 2) 일반 그라데이션 배경
+      const gradSource = /gradient\(/i.test(bgImg) ? bgImg : /gradient\(/i.test(bgSh) ? bgSh : "";
+      if (gradSource && !/--tw-gradient-stops/.test(gradSource)) {
+        const g = classifyGradient(gradSource, rawRootVars);
+        const allVarsMapped =
+          gradSource.includes("var(") &&
+          extractColorTokens(gradSource).length === 0 &&
+          (gradSource.match(/--[a-zA-Z0-9_-]+/g) || []).every((v) => lightRootVars.has(v));
+
+        if (!allVarsMapped) {
+          if (g === "hero") {
+            decls.push("background-image: linear-gradient(165deg, #ffffff 0%, #fff4f4 100%);");
+          } else if (g === "surface") {
+            decls.push("background-image: linear-gradient(165deg, #ffffff 0%, #f8fafc 100%);");
+          } else if (g === "brand-dark") {
+            isSolidDarkAccent = true;
+            decls.push(`background-image: ${gradSource};`);
+          } else if (g === "brand-light") {
+            decls.push(`background-image: ${gradSource};`);
+          }
+        }
+      }
+
+      // 3) 배경색 (Tailwind var(--tw-bg-opacity) 포함 전부 처리!)
+      const cleanBgCol = stripTwOpacity(bgCol);
+      const cleanBgSh = stripTwOpacity(bgSh);
+
+      if (cleanBgCol && !cleanBgCol.includes("var(")) {
+        const c = parseColor(cleanBgCol);
         if (c) {
           const mapped = mapBgColor(c);
           if (mapped) {
-            // 모달 전체 어두운 백드롭은 반투명 슬레이트 유지
             const isBackdropSel = /backdrop|overlay|scrim|dim/i.test(sel) && c.a < 0.96 && c.lum < 0.15;
             decls.push(`background-color: ${isBackdropSel ? "rgba(15, 23, 42, 0.42)" : mapped};`);
-          } else if (!c.isNeutral && c.a >= 0.65) {
-            if (c.lum < 0.56) isSolidDarkAccent = true;
+          } else if (!c.isNeutral && c.a > 0.01) {
+            if (c.a >= 0.65 && c.lum < 0.56) isSolidDarkAccent = true;
             decls.push(`background-color: ${bgCol};`);
           }
         }
-      } else if (bgSh && !gradSource && !bgSh.includes("var(")) {
-        const c = parseColor(bgSh);
+      } else if (cleanBgSh && !gradSource && !cleanBgSh.includes("var(")) {
+        const c = parseColor(cleanBgSh);
         if (c) {
           const mapped = mapBgColor(c);
           if (mapped) decls.push(`background-color: ${mapped};`);
-          else if (!c.isNeutral && c.a >= 0.65) {
-            if (c.lum < 0.56) isSolidDarkAccent = true;
+          else if (!c.isNeutral && c.a > 0.01) {
+            if (c.a >= 0.65 && c.lum < 0.56) isSolidDarkAccent = true;
             decls.push(`background: ${bgSh};`);
           }
         }
@@ -328,62 +403,111 @@
         else if (bgSh) decls.push(`background: ${bgSh};`);
       }
 
-      // 2) 글자색
+      // 4) 글자색 (Tailwind var(--tw-text-opacity) 포함!)
+      const cleanColor = stripTwOpacity(colorRaw);
       if (isSolidDarkAccent) {
         decls.push("color: #ffffff;");
-      } else if (colorRaw && !colorRaw.includes("var(")) {
-        const mapped = mapFgColor(parseColor(colorRaw));
-        if (mapped) decls.push(`color: ${mapped};`);
+      } else if (cleanColor && !cleanColor.includes("var(")) {
+        const c = parseColor(cleanColor);
+        if (c) {
+          const mapped = mapFgColor(c);
+          if (mapped) {
+            decls.push(`color: ${mapped};`);
+            if (c.isNeutral && c.lum >= 0.78 && !sel.includes("::") && !sel.includes(" ")) {
+              lightTextRawSelectors.push(sel);
+            }
+          } else if (!c.isNeutral && c.a >= 0.2) {
+            decls.push(`color: ${colorRaw};`);
+          }
+        }
       }
 
-      // 3) 테두리 (각 면별로 판별해 팀 컬러 포인트 보더는 그대로 유지)
-      const sides = [
-        ["border-top-color", "border-top-color"],
-        ["border-right-color", "border-right-color"],
-        ["border-bottom-color", "border-bottom-color"],
-        ["border-left-color", "border-left-color"]
-      ];
-      for (const [prop] of sides) {
+      // 5) 테두리 (각 면별로 판별해 빨간 활성 테두리·팀 컬러 선 보존)
+      const borderSides = ["border-top-color", "border-right-color", "border-bottom-color", "border-left-color"];
+      let anySideHandled = false;
+      for (const prop of borderSides) {
         const val = (st.getPropertyValue(prop) || "").trim();
-        if (!val || val.includes("var(")) continue;
-        const c = parseColor(val);
+        const cleanVal = stripTwOpacity(val);
+        if (!cleanVal || cleanVal.includes("var(")) continue;
+        const c = parseColor(cleanVal);
         if (!c) continue;
+        anySideHandled = true;
         const mapped = mapBorderColor(c);
         if (mapped) decls.push(`${prop}: ${mapped};`);
-        else if (!c.isNeutral && c.a >= 0.35) decls.push(`${prop}: ${val};`);
+        else if (!c.isNeutral && c.a >= 0.15) decls.push(`${prop}: ${val};`);
+      }
+      if (!anySideHandled) {
+        const bcAll = (st.getPropertyValue("border-color") || "").trim();
+        const cleanBcAll = stripTwOpacity(bcAll);
+        if (cleanBcAll && !cleanBcAll.includes("var(")) {
+          const c = parseColor(cleanBcAll);
+          if (c) {
+            const mapped = mapBorderColor(c);
+            if (mapped) decls.push(`border-color: ${mapped};`);
+            else if (!c.isNeutral && c.a >= 0.15) decls.push(`border-color: ${bcAll};`);
+          }
+        }
       }
 
-      // 4) 다크 그림자 완화
+      // 6) 무거운 다크 그림자 완화
       if (shadowRaw && shadowRaw !== "none" && /rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\.[2-9]/i.test(shadowRaw)) {
         decls.push("box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);");
       }
 
       if (!decls.length) return "";
       const scoped = scopeSelector(sel);
-      return scoped ? `${scoped} { ${decls.join(" ")} }` : "";
+      if (!scoped) return "";
+
+      if (isSolidDarkAccent) {
+        accentWhiteTextOut.push(`${scoped} { color: #ffffff; }`);
+        for (const p of splitSelectors(sel)) {
+          const cleanP = p.trim();
+          if (cleanP && !cleanP.includes("::") && !/^(html|body|:root)$/i.test(cleanP)) {
+            accentRawSelectors.push(cleanP);
+          }
+        }
+      }
+
+      return `${scoped} { ${decls.join(" ")} }`;
     }
 
     function walkRules(rules, pass) {
+      if (!rules) return;
       for (const rule of rules) {
         if (rule.type === 1) {
-          if (pass === 1) extractRootVarsFromRule(rule);
-          else {
+          if (pass === 1) {
+            collectRootVars(rule);
+          } else {
             const out = transformRule(rule);
             if (out) rulesOut.push(out);
           }
         } else if (rule.type === 4 && rule.cssRules) {
+          // @media
           if (pass === 1) {
             walkRules(rule.cssRules, 1);
           } else {
-            const inner = [];
-            for (const sub of rule.cssRules) {
-              if (sub.type === 1) {
-                const out = transformRule(sub);
-                if (out) inner.push(out);
-              }
+            const prevLen = rulesOut.length;
+            walkRules(rule.cssRules, 2);
+            if (rulesOut.length > prevLen) {
+              const inner = rulesOut.splice(prevLen);
+              rulesOut.push(`@media ${rule.conditionText} { ${inner.join(" ")} }`);
             }
-            if (inner.length) rulesOut.push(`@media ${rule.conditionText} { ${inner.join(" ")} }`);
           }
+        } else if (rule.type === 12 && rule.cssRules) {
+          // @supports
+          if (pass === 1) {
+            walkRules(rule.cssRules, 1);
+          } else {
+            const prevLen = rulesOut.length;
+            walkRules(rule.cssRules, 2);
+            if (rulesOut.length > prevLen) {
+              const inner = rulesOut.splice(prevLen);
+              rulesOut.push(`@supports ${rule.conditionText} { ${inner.join(" ")} }`);
+            }
+          }
+        } else if (rule.cssRules && rule.cssRules.length) {
+          // @layer (Tailwind v4 등) 및 기타 중첩 그룹 규칙 언래핑
+          walkRules(rule.cssRules, pass);
         }
       }
     }
@@ -393,13 +517,22 @@
       return !/^f1-(tg|cv|gp|theme)-/.test(id);
     });
 
-    // Pass 1: :root CSS 변수 먼저 수집 (강조색 변수 식별 포함)
+    // Pass 1: :root / html / body 변수 수집
     for (const s of sheets) {
       try {
         if (s.cssRules) walkRules(s.cssRules, 1);
       } catch (_) {}
     }
-    // Pass 2: 일반 규칙 변환
+
+    for (const [name, val] of rawRootVars.entries()) {
+      const mapped = mapCssCustomProp(name, val, rawRootVars);
+      if (mapped) {
+        lightRootVars.set(name, mapped);
+        rootVarDecls.push(`${name}: ${mapped};`);
+      }
+    }
+
+    // Pass 2: 모든 일반·Tailwind·@layer 규칙 변환
     for (const s of sheets) {
       try {
         if (s.cssRules) walkRules(s.cssRules, 2);
@@ -407,25 +540,45 @@
     }
 
     let css = "";
-    if (rootVars.length) {
-      css += `html[data-theme="light"], html[data-theme="light"] :root { ${rootVars.join(" ")} }\n`;
+    if (rootVarDecls.length) {
+      css += `html[data-theme="light"], html[data-theme="light"] body { ${rootVarDecls.join(" ")} }\n`;
     }
     css += rulesOut.join("\n");
+
+    // 진한 강조색(빨간 버튼/배지 등) 위 텍스트 흰색 보장 (순수 CSS · 깜빡임 제로)
+    if (accentWhiteTextOut.length) {
+      css += "\n" + accentWhiteTextOut.join("\n");
+    }
+    const uniqAccent = [...new Set(accentRawSelectors)].slice(0, 60);
+    const uniqLightTxt = [...new Set(lightTextRawSelectors)].slice(0, 40);
+    if (uniqAccent.length && uniqLightTxt.length) {
+      css += `\nhtml[data-theme="light"] :is(${uniqAccent.join(",")}) :is(${uniqLightTxt.join(",")}) { color: #ffffff; }`;
+    }
+
     return css;
   }
 
   function syncCompiledLightSheet() {
-    let el = document.getElementById("f1-theme-compiled-style");
-    if (!el) {
-      el = document.createElement("style");
-      el.id = "f1-theme-compiled-style";
+    if (isCompiling) return;
+    isCompiling = true;
+    try {
+      let el = document.getElementById("f1-theme-compiled-style");
+      if (!el) {
+        el = document.createElement("style");
+        el.id = "f1-theme-compiled-style";
+      }
+      el.textContent = compileBaseLightCss();
+      // 항상 <head> 최하단으로 배치해 동적 스타일(Tailwind CDN 등)보다 뒤에 오도록 보장
       document.head.appendChild(el);
+      const staticEl = document.getElementById("f1-theme-v4-style");
+      if (staticEl) document.head.appendChild(staticEl);
+    } finally {
+      isCompiling = false;
     }
-    el.textContent = compileBaseLightCss();
   }
 
   // =========================================================================
-  // 3. 인라인 style="" 전용 초경량 보정 (getComputedStyle 미사용 · 깜빡임 제로)
+  // 3. 인라인 style="" 전용 초경량 보정 (깜빡임 없음)
   // =========================================================================
   function isManagedModule(el) {
     if (!el || !el.closest) return false;
@@ -447,7 +600,7 @@
 
     const bgImg = (st.backgroundImage || "").trim();
     if (bgImg && /gradient\(/i.test(bgImg)) {
-      const g = classifyGradient(bgImg);
+      const g = classifyGradient(bgImg, new Map());
       if (g === "hero" || g === "surface") el.setAttribute("data-f1in-grad", g);
       else if (g === "brand-dark") isAccent = true;
     }
@@ -457,7 +610,7 @@
       const c = parseColor(bgCol);
       if (c) {
         if (isDarkNeutral(c)) {
-          if (c.a >= 0.95) el.setAttribute("data-f1in-bg", c.lum < 0.082 ? "canvas" : c.lum < 0.175 ? "surface" : "chip");
+          if (c.a >= 0.95) el.setAttribute("data-f1in-bg", c.lum < 0.082 ? "canvas" : c.lum < 0.185 ? "surface" : "chip");
           else if (c.a >= 0.42) el.setAttribute("data-f1in-bg", "glass");
           else el.setAttribute("data-f1in-bg", "tint");
         } else if (isTranslucentWhite(c)) {
@@ -486,49 +639,23 @@
     for (const el of styled) patchInlineNode(el);
   }
 
-  // 빨간/브랜드 강조 배경 위의 자식 텍스트만 안전하게 흰색 보호 (f1-theme-measuring 절대 미사용!)
-  let accentTimer = null;
-  function guardAccentText() {
-    if (document.documentElement.dataset.theme !== "light") {
-      document.querySelectorAll(".f1-lt-on-accent").forEach((el) => el.classList.remove("f1-lt-on-accent"));
-      return;
-    }
-    const candidates = document.querySelectorAll(
-      'button, [role="tab"], [class*="badge" i], [class*="pill" i], [class*="tag" i], [class*="active" i]'
-    );
-    for (const el of candidates) {
-      if (isManagedModule(el)) continue;
-      const bgc = parseColor(getComputedStyle(el).backgroundColor);
-      const isSolidDarkBrand = Boolean(bgc && !bgc.isNeutral && bgc.a >= 0.72 && bgc.lum < 0.56);
-      el.classList.toggle("f1-lt-on-accent", isSolidDarkBrand);
-    }
-  }
-
-  function scheduleAccentGuard() {
-    if (document.documentElement.dataset.theme !== "light") return;
-    clearTimeout(accentTimer);
-    accentTimer = setTimeout(guardAccentText, 60);
-  }
-
   // =========================================================================
-  // 4. 고정 라이트 모드 CSS (전환 깜빡임 차단 + 트랙·차량·GP 전체화면 테마)
+  // 4. 고정 라이트 모드 CSS (트랙 · 차량 · GP 전체화면 + 플로팅 스위처)
   // =========================================================================
   function injectStaticStyles() {
-    if (document.getElementById("f1-theme-v3-style")) return;
+    if (document.getElementById("f1-theme-v4-style")) return;
     const style = document.createElement("style");
-    style.id = "f1-theme-v3-style";
+    style.id = "f1-theme-v4-style";
     style.textContent = `
       html[data-theme="dark"] { color-scheme: dark; }
       html[data-theme="light"] { color-scheme: light; }
 
-      /* 테마 버튼 클릭 순간 1프레임만 트랜지션 정지 (자연스러운 즉시 전환) */
       html.f1-theme-switching *,
       html.f1-theme-switching *::before,
       html.f1-theme-switching *::after {
         transition: none !important;
       }
 
-      /* 기본 페이지 & 인라인 스타일 보조 레이어 */
       html[data-theme="light"] body {
         background-color: #f1f5f9;
         color: #0f172a;
@@ -555,18 +682,8 @@
       html[data-theme="light"] [data-f1in-fg="muted"] { color: #475569 !important; }
       html[data-theme="light"] [data-f1in-fg="white"] { color: #ffffff !important; }
 
-      html[data-theme="light"] .f1-lt-on-accent,
-      html[data-theme="light"] .f1-lt-on-accent * {
-        color: #ffffff !important;
-      }
-
-      /* =================================================================
-         A. 트랙 가이드 (track-guide.js · #f1-tg-page) 라이트 모드
-         ================================================================= */
-      html[data-theme="light"] #f1-tg-page {
-        background: #f1f5f9 !important;
-        color: #0f172a !important;
-      }
+      /* A. 트랙 가이드 (#f1-tg-page) 라이트 모드 */
+      html[data-theme="light"] #f1-tg-page { background: #f1f5f9 !important; color: #0f172a !important; }
       html[data-theme="light"] #f1-tg-page .tgp-header {
         background: rgba(255, 255, 255, 0.95) !important;
         border-bottom-color: rgba(15, 23, 42, 0.1) !important;
@@ -602,10 +719,7 @@
         border-color: rgba(15, 23, 42, 0.1) !important;
       }
       html[data-theme="light"] #f1-tg-page .tgp-viewport > path:nth-of-type(1) { stroke: #cbd5e1 !important; }
-      html[data-theme="light"] #f1-tg-page .tgp-viewport > path:nth-of-type(2) {
-        stroke: #0f172a !important;
-        filter: none !important;
-      }
+      html[data-theme="light"] #f1-tg-page .tgp-viewport > path:nth-of-type(2) { stroke: #0f172a !important; filter: none !important; }
       html[data-theme="light"] #f1-tg-page .tgp-leader { stroke: rgba(71, 85, 105, 0.55) !important; }
       html[data-theme="light"] #f1-tg-page .tgp-apex { fill: #64748b !important; }
       html[data-theme="light"] #f1-tg-page .tgp-pin.is-key .tgp-apex { fill: #d97706 !important; }
@@ -665,13 +779,8 @@
         border-left-color: #e10600 !important;
       }
 
-      /* =================================================================
-         B. 차량 실사 갤러리 (car-visuals.js · #f1-cv-page) 라이트 모드
-         ================================================================= */
-      html[data-theme="light"] #f1-cv-page {
-        background: #f1f5f9 !important;
-        color: #0f172a !important;
-      }
+      /* B. 차량 실사 갤러리 (#f1-cv-page) 라이트 모드 */
+      html[data-theme="light"] #f1-cv-page { background: #f1f5f9 !important; color: #0f172a !important; }
       html[data-theme="light"] #f1-cv-page .cvp-header { background: rgba(255, 255, 255, 0.95) !important; }
       html[data-theme="light"] #f1-cv-page .cvp-back,
       html[data-theme="light"] #f1-cv-page .cvp-bm-btn,
@@ -693,38 +802,26 @@
         border-color: rgba(15, 23, 42, 0.09) !important;
         box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05) !important;
       }
-      html[data-theme="light"] #f1-cv-page .cvp-era-badge {
-        background: #f8fafc !important;
-        color: #0f172a !important;
-      }
+      html[data-theme="light"] #f1-cv-page .cvp-era-badge { background: #f8fafc !important; color: #0f172a !important; }
       html[data-theme="light"] #f1-cv-page .cvp-source-tag {
         color: #0369a1 !important;
         background: #e0f2fe !important;
         border-color: #bae6fd !important;
       }
-      html[data-theme="light"] #f1-cv-page .cvp-stage {
-        background: #e2e8f0 !important;
-        border-color: rgba(15, 23, 42, 0.1) !important;
-      }
+      html[data-theme="light"] #f1-cv-page .cvp-stage { background: #e2e8f0 !important; border-color: rgba(15, 23, 42, 0.1) !important; }
       html[data-theme="light"] #f1-cv-page .cvp-shimmer {
         color: #475569 !important;
         background: linear-gradient(110deg, #e2e8f0 8%, #f8fafc 18%, #e2e8f0 33%) !important;
         background-size: 200% 100% !important;
       }
       html[data-theme="light"] #f1-cv-page .cvp-caption-link { color: #0284c7 !important; }
-      html[data-theme="light"] #f1-cv-page .cvp-thumb-btn {
-        background: #e2e8f0 !important;
-        border-color: rgba(15, 23, 42, 0.14) !important;
-      }
+      html[data-theme="light"] #f1-cv-page .cvp-thumb-btn { background: #e2e8f0 !important; border-color: rgba(15, 23, 42, 0.14) !important; }
       html[data-theme="light"] #f1-cv-page .cvp-part-chip {
         background: #f1f5f9 !important;
         border-color: rgba(15, 23, 42, 0.12) !important;
         color: #334155 !important;
       }
-      html[data-theme="light"] #f1-cv-page .cvp-part-chip.active {
-        color: #ffffff !important;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-      }
+      html[data-theme="light"] #f1-cv-page .cvp-part-chip.active { color: #ffffff !important; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
       html[data-theme="light"] #f1-cv-page .cvp-part-box {
         background: #f8fafc !important;
         border-left-color: var(--team-accent, #e10600) !important;
@@ -737,13 +834,8 @@
       }
       html[data-theme="light"] #f1-cv-page .cvp-part-desc { color: #334155 !important; }
 
-      /* =================================================================
-         C. GP 결승/예선/스프린트 (gp-detail.js · #f1-gp-page) 라이트 모드
-         ================================================================= */
-      html[data-theme="light"] #f1-gp-page {
-        background: #f1f5f9 !important;
-        color: #0f172a !important;
-      }
+      /* C. GP 결승/예선/스프린트 (#f1-gp-page) 라이트 모드 */
+      html[data-theme="light"] #f1-gp-page { background: #f1f5f9 !important; color: #0f172a !important; }
       html[data-theme="light"] #f1-gp-page .gpp-header,
       html[data-theme="light"] #f1-gp-page .gpp-tabs-bar {
         background: rgba(255, 255, 255, 0.95) !important;
@@ -827,10 +919,7 @@
       html[data-theme="light"] #f1-gp-page .gpp-pod-item.p3 .gpp-pod-pos,
       html[data-theme="light"] #f1-gp-page .gpp-pos.top3 { color: #c2410c !important; }
       html[data-theme="light"] #f1-gp-page .gpp-pos { color: #334155 !important; }
-      html[data-theme="light"] #f1-gp-page .gpp-fl-bar {
-        background: #f3e8ff !important;
-        border-color: #d8b4fe !important;
-      }
+      html[data-theme="light"] #f1-gp-page .gpp-fl-bar { background: #f3e8ff !important; border-color: #d8b4fe !important; }
       html[data-theme="light"] #f1-gp-page .gpp-fl-tag { color: #7e22ce !important; }
       html[data-theme="light"] #f1-gp-page .gpp-fl-val { color: #3b0764 !important; }
       html[data-theme="light"] #f1-gp-page .gpp-pole-time,
@@ -839,45 +928,21 @@
       html[data-theme="light"] #f1-gp-page .gpp-delta.up { color: #16a34a !important; }
       html[data-theme="light"] #f1-gp-page .gpp-delta.down { color: #dc2626 !important; }
       html[data-theme="light"] #f1-gp-page .gpp-pts { color: #0284c7 !important; }
-      html[data-theme="light"] #f1-gp-page .gpp-mini-badge {
-        background: #f3e8ff !important;
-        color: #7e22ce !important;
-      }
-      html[data-theme="light"] #f1-gp-page .gpp-mini-badge.pen {
-        background: #fef3c7 !important;
-        color: #b45309 !important;
-      }
-      html[data-theme="light"] #f1-gp-page .gpp-view-toggle {
-        background: #f1f5f9 !important;
-        border-color: rgba(15, 23, 42, 0.12) !important;
-      }
+      html[data-theme="light"] #f1-gp-page .gpp-mini-badge { background: #f3e8ff !important; color: #7e22ce !important; }
+      html[data-theme="light"] #f1-gp-page .gpp-mini-badge.pen { background: #fef3c7 !important; color: #b45309 !important; }
+      html[data-theme="light"] #f1-gp-page .gpp-view-toggle { background: #f1f5f9 !important; border-color: rgba(15, 23, 42, 0.12) !important; }
       html[data-theme="light"] #f1-gp-page .gpp-vt-btn { color: #475569 !important; }
-      html[data-theme="light"] #f1-gp-page .gpp-vt-btn.active {
-        background: #e10600 !important;
-        color: #ffffff !important;
-      }
-      html[data-theme="light"] #f1-gp-page .gpp-notice {
-        background: #e0f2fe !important;
-        border-color: #7dd3fc !important;
-        color: #0369a1 !important;
-      }
-      html[data-theme="light"] #f1-gp-page .gpp-qtable th {
-        color: #64748b !important;
-        border-bottom-color: rgba(15, 23, 42, 0.12) !important;
-      }
-      html[data-theme="light"] #f1-gp-page .gpp-qtable td {
-        color: #475569 !important;
-        border-bottom-color: rgba(15, 23, 42, 0.07) !important;
-      }
+      html[data-theme="light"] #f1-gp-page .gpp-vt-btn.active { background: #e10600 !important; color: #ffffff !important; }
+      html[data-theme="light"] #f1-gp-page .gpp-notice { background: #e0f2fe !important; border-color: #7dd3fc !important; color: #0369a1 !important; }
+      html[data-theme="light"] #f1-gp-page .gpp-qtable th { color: #64748b !important; border-bottom-color: rgba(15, 23, 42, 0.12) !important; }
+      html[data-theme="light"] #f1-gp-page .gpp-qtable td { color: #475569 !important; border-bottom-color: rgba(15, 23, 42, 0.07) !important; }
       html[data-theme="light"] #f1-gp-page .gpp-qtable td.left:first-child { color: #0f172a !important; }
       html[data-theme="light"] #f1-gp-page .gpp-qtable tr:first-child td.left:first-child { color: #7e22ce !important; }
       html[data-theme="light"] #f1-gp-page .gpp-qtable td.best { color: #0f172a !important; }
       html[data-theme="light"] #f1-gp-page .gpp-qtable td.pole-t { color: #7e22ce !important; }
       html[data-theme="light"] #f1-gp-page .gpp-cutline { color: #dc2626 !important; }
 
-      /* =================================================================
-         D. 플로팅 다크/라이트 스위처 버튼
-         ================================================================= */
+      /* D. 플로팅 다크/라이트 스위처 버튼 */
       #f1-theme-fab {
         position: fixed;
         right: 14px;
@@ -915,7 +980,7 @@
   }
 
   // =========================================================================
-  // 5. 테마 적용, 저장 & 동적 스타일 감시
+  // 5. 테마 적용, 저장 & 페인트 전 동기 재컴파일 감시
   // =========================================================================
   function updateMetaThemeColor(mode) {
     let meta = document.querySelector('meta[name="theme-color"]');
@@ -945,11 +1010,9 @@
       fab.setAttribute("aria-label", next === "light" ? "다크 모드로 전환" : "라이트 모드로 전환");
     }
 
-    if (next === "light" && document.body) {
-      patchInlineTree(document.body);
-      guardAccentText();
-    } else if (next === "dark") {
-      document.querySelectorAll(".f1-lt-on-accent").forEach((el) => el.classList.remove("f1-lt-on-accent"));
+    if (next === "light") {
+      syncCompiledLightSheet();
+      if (document.body) patchInlineTree(document.body);
     }
 
     if (!silent) {
@@ -981,45 +1044,42 @@
   }
 
   function init() {
-    syncCompiledLightSheet();
     injectStaticStyles();
+    syncCompiledLightSheet();
     mountFab();
     applyTheme(getSavedTheme(), true);
 
-    // 동적으로 <style>이 추가(예: Tailwind Play CDN)되면 라이트 CSS 자동 재컴파일
-    let headTimer = null;
+    // Tailwind CDN 등 동적 <style> 변경 시 페인트 전에 즉시(동기) 재컴파일
     const headObs = new MutationObserver((mutations) => {
-      for (const m of mutations) {
+      if (isCompiling) return;
+      const relevant = mutations.some((m) => {
         const t = m.target;
-        if (t && t.id && /^f1-(tg|cv|gp|theme)-/.test(t.id)) continue;
-        const addedStyle = Array.from(m.addedNodes || []).some(
-          (n) => n.nodeName === "STYLE" && !(n.id && /^f1-(tg|cv|gp|theme)-/.test(n.id))
-        );
-        if (addedStyle || t.nodeName === "STYLE") {
-          clearTimeout(headTimer);
-          headTimer = setTimeout(syncCompiledLightSheet, 40);
-          break;
+        if (t && t.id && /^f1-(tg|cv|gp|theme)-/.test(t.id)) return false;
+        if (m.type === "characterData") {
+          const p = t.parentNode;
+          return p && p.nodeName === "STYLE" && !(p.id && /^f1-(tg|cv|gp|theme)-/.test(p.id));
         }
-      }
+        return Array.from(m.addedNodes || []).some(
+          (n) => (n.nodeName === "STYLE" || n.nodeName === "LINK") && !(n.id && /^f1-(tg|cv|gp|theme)-/.test(n.id))
+        );
+      });
+      if (relevant) syncCompiledLightSheet();
     });
     headObs.observe(document.head, { childList: true, subtree: true, characterData: true });
 
-    // 새 DOM 추가 시 페인트 전 마이크로태스크에서 인라인 스타일만 즉시 보정
+    // 인라인 style="" 변경만 페인트 전 동기 보정
     const bodyObs = new MutationObserver((mutations) => {
       if (document.documentElement.dataset.theme !== "light") return;
-      let touched = false;
       for (const m of mutations) {
         if (m.target && isManagedModule(m.target)) continue;
         if (m.type === "attributes" && m.attributeName === "style") {
           patchInlineNode(m.target);
         } else if (m.addedNodes && m.addedNodes.length) {
-          touched = true;
           for (const node of m.addedNodes) {
             if (node.nodeType === 1) patchInlineTree(node);
           }
         }
       }
-      if (touched) scheduleAccentGuard();
     });
     bodyObs.observe(document.body, {
       childList: true,
@@ -1027,8 +1087,6 @@
       attributes: true,
       attributeFilter: ["style"]
     });
-
-    document.addEventListener("click", scheduleAccentGuard, true);
   }
 
   window.F1Theme = {
